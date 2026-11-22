@@ -8,6 +8,8 @@ What the clean-up removes (the retention rules in docs/DATA_AND_PRIVACY.md):
 - rate-limit counters after 2 days; admin sessions 30 days after they end
 - notification log after 90 days; AI usage log after 400 days; daily free-limit counters after 30 days
 - unanswered challenges are marked expired once their 48 hours pass
+- invited students with no answer 30 days after the last invite are marked declined and their contact
+  details deleted; only the anonymous count stays (founder C12)
 No audio is ever stored, so there is none to delete.
 """
 
@@ -33,6 +35,7 @@ from app.models.base import utcnow
 from app.models.live import Challenge, ChallengeStatus
 from app.modules.live import alerts
 from app.notify.push import notify
+from app.students import invites
 
 log = logging.getLogger("sym.jobs")
 
@@ -104,6 +107,7 @@ async def clean_up() -> dict[str, Any]:
         for name, stmt in steps.items():
             result = await session.execute(stmt)
             counts[name] = getattr(result, "rowcount", 0)
+        counts["invites_declined"] = await invites.decline_stale(session, now)
         await session.commit()
     return counts
 

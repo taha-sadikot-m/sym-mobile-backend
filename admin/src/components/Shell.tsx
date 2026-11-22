@@ -6,7 +6,13 @@ import { useMe } from '../auth';
 type NavItem = { label: string; to: string; roles?: AdminRole[] };
 
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: 'Overview', items: [{ label: 'Dashboard', to: '/' }] },
+  {
+    group: 'Overview',
+    items: [
+      { label: 'Dashboard', to: '/' },
+      { label: 'Founder dashboard', to: '/founder', roles: ['super_admin'] },
+    ],
+  },
   {
     group: 'Content',
     items: [

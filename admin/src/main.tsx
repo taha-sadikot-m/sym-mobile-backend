@@ -11,6 +11,7 @@ import { Countries } from './pages/Countries';
 import { LiveDebates } from './pages/Live';
 import { Moderation } from './pages/Moderation';
 import { Dashboard } from './pages/Dashboard';
+import { Founder } from './pages/Founder';
 import { Seats } from './pages/Seats';
 import { Settings } from './pages/Settings';
 import { Students } from './pages/Students';
@@ -37,6 +38,7 @@ const router = createBrowserRouter(
       ),
       children: [
         { index: true, element: <Dashboard /> },
+        { path: 'founder', element: <Founder /> },
         { path: 'committees', element: <Committees /> },
         { path: 'agendas', element: <Agendas /> },
         { path: 'countries', element: <Countries /> },

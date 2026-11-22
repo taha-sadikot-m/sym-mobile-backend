@@ -22,6 +22,7 @@ from app.models import (
     ConsentStatus,
     EmailCode,
     FeedbackReport,
+    ImportedStudent,
     LiveEvent,
     LiveResult,
     MunSession,
@@ -38,6 +39,7 @@ from app.modules.auth.deps import CurrentStudent, Session
 from app.modules.auth.schemas import Experience, birth_year_from_age, clean_username
 from app.modules.me import safety
 from app.modules.me.ladder import Ladder, build_debate_skill_ladder
+from app.students import invites
 from app.web import debates as web_debates
 from app.web import users
 from app.web.debates import user_debate_stats
@@ -165,6 +167,7 @@ async def confirm_consent(body: ConsentCodeIn, student: CurrentStudent, session:
         raise HTTPException(error.status, detail={"message": str(error), "code": error.code}) from error
     student.profile.consent_status = ConsentStatus.GRANTED
     student.profile.consent_at = utcnow()
+    await invites.on_consent(session, student.id)
     await session.commit()
     return _me(student.user, student.profile)
 
@@ -172,6 +175,21 @@ async def confirm_consent(body: ConsentCodeIn, student: CurrentStudent, session:
 @router.get("/me")
 async def me(student: CurrentStudent) -> MeOut:
     return _me(student.user, student.profile)
+
+
+class SymHistoryOut(BaseModel):
+    """SYM's own MUN history for this student (from SYM's records, founder C12), not app activity."""
+
+    mun_count: int
+    events: list[str]
+
+
+@router.get("/me/history")
+async def my_sym_history(student: CurrentStudent, session: Session) -> SymHistoryOut:
+    imported = await session.scalar(select(ImportedStudent).where(ImportedStudent.user_id == student.id))
+    if imported is None:
+        return SymHistoryOut(mun_count=0, events=[])
+    return SymHistoryOut(mun_count=imported.mun_count, events=invites.events_list(imported.events))
 
 
 class LadderOut(BaseModel):
@@ -316,16 +334,17 @@ async def delete_account(body: DeleteIn, request: Request, student: CurrentStude
 async def erase_student(session: Session, user_id: int, *, requested_by: str) -> None:
     """Remove personal data for a student (shared with the admin console's delete action).
 
-    Deleted: profile, sign-in tokens and codes, MUN sessions, feedback reports (My Growth), daily usage
-    counters, their spoken turns in live debates, their private live reports, blocks, reports they filed,
-    rate-limit counters keyed by their email. Anonymised: the shared `users` row (kept because website
-    history points to it), their messages in the website's debate transcripts (emptied with UPDATE — this
-    backend never deletes website rows), AI usage rows.
+    Deleted: profile, SYM's imported record for them (founder C12), sign-in tokens and codes, MUN sessions,
+    feedback reports (My Growth), daily usage counters, their spoken turns in live debates, their private
+    live reports, blocks, reports they filed, rate-limit counters keyed by their email. Anonymised: the
+    shared `users` row (kept because website history points to it), their messages in the website's debate
+    transcripts (emptied with UPDATE — this backend never deletes website rows), AI usage rows.
     Reports *about* them are kept for the moderation record.
     """
     old_email = await session.scalar(select(users.users.c.email).where(users.users.c.id == user_id))
     uid = str(user_id)
     await session.execute(delete(MunSession).where(MunSession.user_id == user_id))
+    await session.execute(delete(ImportedStudent).where(ImportedStudent.user_id == user_id))
     await session.execute(delete(FeedbackReport).where(FeedbackReport.user_id == user_id))
     await session.execute(delete(PushToken).where(PushToken.user_id == user_id))
     await session.execute(delete(UsageDaily).where(UsageDaily.user_id == user_id))

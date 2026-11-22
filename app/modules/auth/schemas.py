@@ -51,6 +51,8 @@ class SignUpIn(BaseModel):
     country: str = Field("", max_length=80)
     mun_experience: Experience | None = None
     comfort_language: ComfortLanguage = "en"
+    # From an invite link (founder C12): links SYM's imported profile and MUN history to the new account.
+    invite_token: str | None = Field(None, max_length=600)
 
     _username = field_validator("username")(clean_username)
 

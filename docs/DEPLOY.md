@@ -41,6 +41,22 @@ blueprint with two services that share one environment group (`sym-mobile`):
    `preview` and `production` profiles in the app repository) and sign up with a real email address to check
    that codes arrive.
 
+## Admin console on Vercel
+
+The Vercel deployment builds the admin console itself: `pyproject.toml` sets
+`[tool.vercel.scripts] build = "python admin/build.py"`, which Vercel runs after installing the Python
+dependencies. The script runs `npm ci` and `npm run build` in `admin/`, which writes `app/static/admin/`, then
+deletes `admin/node_modules` so only the built files go into the function. (A Build Command set in the Vercel
+project settings or in `vercel.json` overrides this; leave both empty.)
+
+Check after deploying: the build log shows `Admin console built`, and `/admin` shows the sign-in page.
+
+If the log says `npm isn't available`, Vercel's Python build image has no Node. The simplest fix is to ship the
+built console with the code: run `npm run build` in `admin/` and commit the result with
+`git add -f app/static/admin` (it is gitignored on purpose). The script then uses that copy. The cost: every
+console change needs that step before merging, or the deployed console is out of date, and built files make
+diffs noisy. Render's Docker build always builds the console, so it is unaffected either way.
+
 ## Push notifications
 
 The server sends through Expo's push service, which forwards to Apple and Google. The app needs credentials for each:

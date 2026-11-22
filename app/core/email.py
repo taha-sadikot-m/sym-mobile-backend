@@ -13,6 +13,8 @@ from app.core.config import get_settings
 log = logging.getLogger("sym.email")
 
 RESEND_URL = "https://api.resend.com/emails"
+RESEND_BATCH_URL = "https://api.resend.com/emails/batch"
+RESEND_BATCH_SIZE = 100  # Resend's limit per batch call
 
 
 @dataclass(frozen=True)
@@ -71,11 +73,120 @@ def code_email(*, to: str, name: str, code: str, purpose: str) -> Email:
     return Email(to=to, subject=subject, text=text, html=body)
 
 
+def invite_email(
+    *, to: str, student: str, school: str, mun_count: int, link: str, for_parent: bool, days: int
+) -> Email:
+    """An invite to an imported student (founder C12). Under-18s: written to the parent, asking consent."""
+    first = student.split(" ")[0] if student else "Your child"
+    events = f"{mun_count} Model UN conference{'s' if mun_count != 1 else ''}" if mun_count else "Model UN"
+    at = f" from {school}" if school else ""
+    app = (
+        "Speak Your Mind is SYM Education's practice app for public speaking, debate and Model UN. "
+        "An AI coach listens to each speech and gives feedback, explained in English, Tamil or Hindi."
+    )
+    if for_parent:
+        subject = f"{first} is invited to Speak Your Mind, SYM's practice app"
+        greeting = "Hello,"
+        paragraphs = [
+            f"{first}{at} took part in {events} with SYM Education. {app}",
+            f"Because {first} is under 18, we need your consent first. Open this link on {first}'s phone "
+            "to set up a login. Their name, school and MUN history are already filled in.",
+        ]
+        after = [
+            "After signing up, the app asks for a parent's email and sends you a 6-digit code. "
+            f"Giving {first} that code is your consent. Nothing about them is used until you agree.",
+            f"If you'd rather {first} didn't join, ignore this email. We remind you at most twice, and if "
+            "we don't hear back we delete your contact details 30 days after the last reminder.",
+        ]
+    else:
+        subject = "You're invited to Speak Your Mind, SYM's practice app"
+        greeting = f"Hi {first},"
+        paragraphs = [
+            f"You took part in {events} with SYM Education. {app}",
+            "Open this link on your phone to set up your login. Your name, school and MUN history are "
+            "already filled in.",
+        ]
+        after = [
+            "If you'd rather not join, ignore this email. We remind you at most twice, and if we don't "
+            "hear back we delete your contact details 30 days after the last reminder.",
+        ]
+    footer = f"The link works for {days} days. SYM never sells or shares student data."
+    text = "\n\n".join([greeting, *paragraphs, link, *after, footer, "Speak Your Mind · SYM Education"])
+    button = (
+        f'<p style="text-align:center;margin:24px 0"><a href="{html.escape(link)}" '
+        'style="background:#012a6c;color:#ffffff;padding:14px 24px;border-radius:12px;'
+        'text-decoration:none;font-weight:700">Set up the login</a></p>'
+    )
+    body = (
+        '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;color:#0f1b33">'
+        f"<p>{html.escape(greeting)}</p>"
+        + "".join(f"<p>{html.escape(item)}</p>" for item in paragraphs)
+        + button
+        + "".join(f"<p>{html.escape(item)}</p>" for item in after)
+        + f'<p style="color:#6b7280;font-size:13px">{html.escape(footer)}</p>'
+        "<p>Speak Your Mind · SYM Education</p></div>"
+    )
+    return Email(to=to, subject=subject, text=text, html=body)
+
+
+def _resend_ready() -> bool:
+    settings = get_settings()
+    configured = bool(settings.resend_api_key and settings.resend_from_email)
+    return settings.email_delivery == "resend" and configured
+
+
+async def send_many(messages: list[Email]) -> list[bool]:
+    """Send several emails with Resend's batch call (100 per request). Never raises.
+
+    Returns, per message, whether it was handed over: to Resend, or, on a developer's machine without Resend,
+    to the log (so local invite flows can be tried end to end). On staging or production without Resend,
+    nothing counts as sent.
+    """
+    settings = get_settings()
+    outbox.extend(messages)
+    if not _resend_ready():
+        if settings.is_deployed:
+            log.error("%d emails not sent: Resend isn't configured", len(messages))
+            return [False] * len(messages)
+        for message in messages:
+            log.warning("Email not sent (EMAIL_DELIVERY=log) to %s: %s", message.to, message.subject)
+        return [True] * len(messages)
+    sender = f"{settings.email_from_name} <{settings.resend_from_email}>"
+    results: list[bool] = []
+    async with httpx.AsyncClient(timeout=20) as client:
+        for start in range(0, len(messages), RESEND_BATCH_SIZE):
+            chunk = messages[start : start + RESEND_BATCH_SIZE]
+            payload = [
+                {
+                    "from": sender,
+                    "to": [item.to],
+                    "subject": item.subject,
+                    "text": item.text,
+                    "html": item.html,
+                }
+                for item in chunk
+            ]
+            try:
+                response = await client.post(
+                    RESEND_BATCH_URL,
+                    headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+                    json=payload,
+                )
+                ok = response.status_code < 300
+                if not ok:
+                    log.error("Resend refused a batch (%s): %s", response.status_code, response.text[:300])
+            except httpx.HTTPError as error:
+                log.error("Couldn't reach Resend: %s", error)
+                ok = False
+            results.extend([ok] * len(chunk))
+    return results
+
+
 async def send(message: Email) -> bool:
     """Send an email; never raises (a failed email must not break sign-up or sign-in)."""
     settings = get_settings()
     outbox.append(message)
-    if settings.email_delivery != "resend" or not (settings.resend_api_key and settings.resend_from_email):
+    if not _resend_ready():
         if settings.is_deployed:
             log.error("Email not sent: Resend isn't configured (EMAIL_DELIVERY=%s)", settings.email_delivery)
         else:

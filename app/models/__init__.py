@@ -26,6 +26,7 @@ from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveRe
 from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
 from app.models.reports import REPORT_SOURCES, FeedbackReport
+from app.models.students import ImportedStudent, InviteStatus
 from app.models.usage import AiCall, UsageDaily
 from app.models.words import WordMeaning
 
@@ -55,6 +56,8 @@ __all__ = [
     "Difficulty",
     "EmailCode",
     "FeedbackReport",
+    "ImportedStudent",
+    "InviteStatus",
     "JobRun",
     "LiveEvent",
     "LiveResult",
