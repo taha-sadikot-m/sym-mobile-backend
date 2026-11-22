@@ -22,6 +22,7 @@ from app.models.content import (
     SeatRule,
     SeatType,
 )
+from app.models.guides import Guide, GuideSection, ResearchPack, ResearchPackView
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
@@ -54,6 +55,8 @@ __all__ = [
     "Difficulty",
     "EmailCode",
     "FeedbackReport",
+    "Guide",
+    "GuideSection",
     "JobRun",
     "LiveEvent",
     "LiveResult",
@@ -64,6 +67,8 @@ __all__ = [
     "RateLimit",
     "RefreshToken",
     "ReportStatus",
+    "ResearchPack",
+    "ResearchPackView",
     "SeatRule",
     "SeatType",
     "UsageDaily",

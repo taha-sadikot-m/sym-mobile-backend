@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Outside services; features that need them fall back gracefully when a key is missing.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    # Search embeddings for the study-guide library (app.ai.embeddings). The vectors are stored with 768
+    # numbers (mobile.guide_sections.embedding); a different model means re-embedding every section.
+    gemini_embedding_model: str = "gemini-embedding-001"
 
     # Push notifications through Expo. The access token is optional (only if "enhanced security" is on).
     push_enabled: bool = True

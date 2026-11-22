@@ -26,6 +26,8 @@ from app.modules.auth.router import router as auth_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.chanakya.router import router as chanakya_router
 from app.modules.debates.router import router as debates_router
+from app.modules.guides.admin import router as admin_guides_router
+from app.modules.guides.router import router as guides_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.legal.router import router as legal_router
@@ -40,7 +42,7 @@ log = logging.getLogger("sym")
 ADMIN_DIST = Path(__file__).parent / "static" / "admin"
 BODY_LIMIT = 1024 * 1024  # 1 MB of JSON is far more than any screen sends
 UPLOAD_LIMIT = 26 * 1024 * 1024  # a recording (25 MB cap in the transcribe route) plus form overhead
-UPLOAD_PATHS = {"/v1/mun/transcribe", "/admin/api/imports"}
+UPLOAD_PATHS = {"/v1/mun/transcribe", "/admin/api/imports", "/v1/mun/guides", "/admin/api/guides/upload"}
 
 ADMIN_CSP = (
     "default-src 'self'; img-src 'self' data:; "
@@ -122,6 +124,7 @@ def create_app() -> FastAPI:
     app.include_router(me_router)
     app.include_router(catalog_router)
     app.include_router(mun_router)
+    app.include_router(guides_router)
     app.include_router(debates_router)
     app.include_router(chanakya_router)
     app.include_router(reports_router)
@@ -138,6 +141,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_live_router)
     app.include_router(admin_ai_router)
     app.include_router(admin_notify_router)
+    app.include_router(admin_guides_router)
 
     if settings.cors_origins:
         # Only the Expo web preview needs this; the phone app isn't a browser.
