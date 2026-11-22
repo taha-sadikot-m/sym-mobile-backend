@@ -1,7 +1,12 @@
-"""Speech to text with Deepgram. Audio is sent straight through and never stored."""
+"""Speech to text with Deepgram. Audio is sent straight through and never stored.
+
+English by default. Tamil and Hindi (`ta`, `hi`) are the fallback for "Say it in your language" when the
+phone's own recogniser can't help: Deepgram's nova-3 model lists both languages (its docs, November 2026).
+"""
 
 import logging
 import time
+from typing import Literal
 
 import httpx
 
@@ -17,14 +22,21 @@ TIMEOUT_SECONDS = 60
 # Deepgram sometimes answers 408 SLOW_UPLOAD (or 429/5xx) when an upload stalls; a fresh try usually works.
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504}
 
+Language = Literal["en", "ta", "hi"]
 
-async def _post(audio: bytes, content_type: str, key: str) -> httpx.Response:
+
+async def _post(audio: bytes, content_type: str, key: str, language: Language) -> httpx.Response:
     for attempt in (1, 2):
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
                 response = await client.post(
                     ENDPOINT,
-                    params={"model": MODEL, "smart_format": "true", "punctuate": "true", "language": "en"},
+                    params={
+                        "model": MODEL,
+                        "smart_format": "true",
+                        "punctuate": "true",
+                        "language": language,
+                    },
                     headers={"Authorization": f"Token {key}", "Content-Type": content_type},
                     content=audio,
                 )
@@ -42,7 +54,7 @@ async def _post(audio: bytes, content_type: str, key: str) -> httpx.Response:
 
 
 async def transcribe(
-    audio: bytes, content_type: str, *, feature: str, user_id: int | None
+    audio: bytes, content_type: str, *, feature: str, user_id: int | None, language: Language = "en"
 ) -> tuple[str, float]:
     """Returns the transcript and the audio length in seconds."""
     settings = get_settings()
@@ -50,7 +62,7 @@ async def transcribe(
         raise AiUnavailable("No Deepgram key configured")
     started = time.perf_counter()
     try:
-        response = await _post(audio, content_type, settings.deepgram_api_key)
+        response = await _post(audio, content_type, settings.deepgram_api_key, language)
         data = response.json()
         text = data["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
         seconds = float(data.get("metadata", {}).get("duration", 0.0))
@@ -62,7 +74,7 @@ async def transcribe(
             feature=feature,
             model=MODEL,
             user_id=user_id,
-            language="en",
+            language=language,
             ok=False,
             error=message[:300],
             latency_ms=int((time.perf_counter() - started) * 1000),
@@ -73,7 +85,7 @@ async def transcribe(
         feature=feature,
         model=MODEL,
         user_id=user_id,
-        language="en",  # English speech only (Tamil and Hindi recognition runs on the phone)
+        language=language,
         audio_seconds=seconds,
         latency_ms=int((time.perf_counter() - started) * 1000),
     )

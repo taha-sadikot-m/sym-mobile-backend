@@ -21,6 +21,7 @@ from app.core import ratelimit
 from app.models import Agenda, Committee, CommitteeSeat, ContentStatus, Country, SeatRule
 from app.models.mun import MunSession
 from app.modules.auth.deps import CurrentStudent, Session
+from app.modules.chanakya import model_speech
 from app.modules.mun import ai
 
 router = APIRouter(prefix="/v1/mun", tags=["mun"])
@@ -124,10 +125,18 @@ class TranscriptOut(BaseModel):
     seconds: float
 
 
-FEATURES = {"speech": "mun.speech", "poi_answer": "mun.poi_answer", "debate_turn": "debate.turn"}
+FEATURES = {
+    "speech": "mun.speech",
+    "poi_answer": "mun.poi_answer",
+    "debate_turn": "debate.turn",
+    "line": "chanakya.line",  # Shadow mode and "Say it now": one English sentence said back
+    "bridge": "chanakya.bridge",  # "Say it in your language" and "Translate my speech": Tamil or Hindi
+}
 
 
-async def transcribe_upload(file: UploadFile, student_id: int, purpose: str) -> TranscriptOut:
+async def transcribe_upload(
+    file: UploadFile, student_id: int, purpose: str, language: deepgram.Language = "en"
+) -> TranscriptOut:
     """Speech to text. The audio is passed to the transcription service and then discarded — never stored."""
     await _limit(student_id, "transcribe", 300)
     audio = await file.read(MAX_AUDIO_BYTES + 1)
@@ -146,7 +155,7 @@ async def transcribe_upload(file: UploadFile, student_id: int, purpose: str) -> 
         content_type = "application/octet-stream"
     try:
         text, seconds = await deepgram.transcribe(
-            audio, content_type, feature=FEATURES[purpose], user_id=student_id
+            audio, content_type, feature=FEATURES[purpose], user_id=student_id, language=language
         )
     except AiUnavailable as error:
         raise _unavailable(error) from error
@@ -157,9 +166,16 @@ async def transcribe_upload(file: UploadFile, student_id: int, purpose: str) -> 
 async def transcribe(
     file: UploadFile,
     student: CurrentStudent,
-    purpose: Annotated[Literal["speech", "poi_answer", "debate_turn"], Form()] = "speech",
+    purpose: Annotated[Literal["speech", "poi_answer", "debate_turn", "line", "bridge"], Form()] = "speech",
+    language: Annotated[deepgram.Language, Form()] = "en",
 ) -> TranscriptOut:
-    return await transcribe_upload(file, student.id, purpose)
+    """Speech to text: English, or Tamil or Hindi for the bridge (when the phone's recogniser can't help)."""
+    if language != "en" and purpose != "bridge":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": "Only the bridge takes Tamil or Hindi speech.", "code": "invalid_input"},
+        )
+    return await transcribe_upload(file, student.id, purpose, language)
 
 
 # ---------- Speech analysis ----------
@@ -195,6 +211,55 @@ async def speech_analysis(body: SpeechIn, student: CurrentStudent) -> SpeechOut:
     except AiUnavailable as error:
         raise _unavailable(error) from error
     return SpeechOut.model_validate(result.model_dump())
+
+
+# ---------- The model speech (founder C3: "Hear it done well") ----------
+
+
+class ModelSpeechIn(Context):
+    kind: Literal["gsl", "caucus"]
+    subtopic: str | None = Field(None, max_length=200, description="The moderated caucus subtopic")
+    transcript: str = Field(min_length=1, max_length=12000)
+
+
+class ModelSpeechOut(BaseModel):
+    model_speech: model_speech.ModelSpeechOut
+    language: comfort.ComfortLanguage = Field(
+        description="The comfort language each change's `why` is written in"
+    )
+
+
+@router.post("/model-speech")
+async def improved_speech(body: ModelSpeechIn, student: CurrentStudent) -> ModelSpeechOut:
+    """The student's GSL or caucus speech done well, in correct MUN phrasing; `why` in the comfort language.
+    Shown after the report. Doesn't count toward the daily limits (only a guard against runaway use)."""
+    if len(body.transcript.split()) < 5:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": "That speech was too short to improve.", "code": "too_short"},
+        )
+    await _limit(student.id, "model_speech", 60)
+    language = comfort.normalise(student.profile.comfort_language)
+    lines = [
+        f"Model UN committee: {body.committee}",
+        f"Agenda: {body.agenda}",
+        f"The student is the delegate of {body.country}.",
+    ]
+    if body.kind == "caucus" and body.subtopic:
+        lines.append(f"Moderated caucus subtopic: {body.subtopic}")
+    context = "\n".join(lines)
+    try:
+        result = await model_speech.improve(
+            transcript=body.transcript,
+            kind=body.kind,
+            context=context,
+            country=body.country,
+            language=language,
+            user_id=student.id,
+        )
+    except AiUnavailable as error:
+        raise _unavailable(error) from error
+    return ModelSpeechOut(model_speech=model_speech.out(result), language=language)
 
 
 # ---------- Points of Information ----------
