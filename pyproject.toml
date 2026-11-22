@@ -35,6 +35,11 @@ dev = [
 [tool.uv]
 package = false
 
+# Vercel runs this after installing dependencies: it builds the admin console into app/static/admin
+# (gitignored), which FastAPI serves at /admin. See docs/DEPLOY.md, "Admin console on Vercel".
+[tool.vercel.scripts]
+build = "python admin/build.py"
+
 [tool.ruff]
 line-length = 110
 target-version = "py312"

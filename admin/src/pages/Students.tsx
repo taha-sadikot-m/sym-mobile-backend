@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useState } from 'react';
 import { api, query, type Page } from '../api';
 import { useMe } from '../auth';
+import { PeopleTable } from './People';
 import { Chips, Drawer, Empty, ErrorNote, PageHead, Pager, SearchInput, TextArea, formatDate, useDebounced, useToast } from '../ui';
 
 export type Student = {
@@ -20,18 +21,44 @@ export type Student = {
   joined_at: string;
   last_seen_at: string | null;
   active_sessions: number;
+  is_test: boolean;
 };
 
 export type StudentStats = { total: number; new_this_week: number; active_this_week: number; suspended: number };
 
 const LIMIT = 50;
-type Filter = 'all' | 'active' | 'suspended' | 'unverified';
+type Filter = 'all' | 'active' | 'suspended' | 'unverified' | 'test';
 
 export function useStudentStats() {
   return useQuery({ queryKey: ['students', 'stats'], queryFn: () => api<StudentStats>('/students/stats') });
 }
 
+/** Super admins see SYM's imported students (invites, founder C12) and the app accounts; moderators the accounts. */
 export function Students() {
+  const isSuper = useMe().data?.role === 'super_admin';
+  const [tab, setTab] = useState<'sym' | 'accounts'>('sym');
+  if (!isSuper) return <AppAccounts />;
+  return (
+    <>
+      <PageHead
+        subtitle="SYM’s students from its MUN events, and everyone who uses the app. Test users are never shown or counted."
+        title="Students"
+      />
+      <Chips<'sym' | 'accounts'>
+        label="Which students"
+        onChange={setTab}
+        options={[
+          { value: 'sym', label: 'SYM students & invites' },
+          { value: 'accounts', label: 'App accounts' },
+        ]}
+        value={tab}
+      />
+      {tab === 'sym' ? <PeopleTable invite /> : <AppAccounts embedded />}
+    </>
+  );
+}
+
+function AppAccounts({ embedded = false }: { embedded?: boolean }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [offset, setOffset] = useState(0);
@@ -47,6 +74,7 @@ export function Students() {
           q: search,
           app_status: filter === 'active' || filter === 'suspended' ? filter : '',
           verified: filter === 'unverified' ? false : '',
+          test_users: filter === 'test' ? 'only' : '',
           limit: LIMIT,
           offset,
         })}`,
@@ -56,10 +84,12 @@ export function Students() {
 
   return (
     <>
-      <PageHead
-        subtitle="Everyone who has used the app. Accounts are shared with the website, so a student signs in to both with the same email and password."
-        title="Students"
-      />
+      {embedded ? null : (
+        <PageHead
+          subtitle="Everyone who has used the app. Accounts are shared with the website, so a student signs in to both with the same email and password."
+          title="Students"
+        />
+      )}
       <div className="grid-4">
         <Stat label="App students" value={stats.data?.total} />
         <Stat label="Joined this week" value={stats.data?.new_this_week} />
@@ -87,6 +117,7 @@ export function Students() {
           { value: 'active', label: 'Active' },
           { value: 'suspended', label: 'Paused' },
           { value: 'unverified', label: 'Email not confirmed' },
+          { value: 'test', label: 'Test users' },
         ]}
         value={filter}
       />
@@ -113,6 +144,7 @@ export function Students() {
                       {student.email}
                       {student.app_status === 'suspended' ? <span className="status status-archived" style={{ marginLeft: 6 }}>Paused</span> : null}
                       {!student.email_verified ? <span className="status status-in_review" style={{ marginLeft: 6 }}>Unconfirmed</span> : null}
+                      {student.is_test ? <span className="status status-draft" style={{ marginLeft: 6 }}>Test user</span> : null}
                     </div>
                   </td>
                   <td className="hide-sm">
@@ -182,6 +214,13 @@ function StudentDrawer({ id, onClose }: { id: number; onClose: () => void }) {
     mutationFn: () => api<{ message: string }>(`/students/${id}/password-reset`, { method: 'POST' }),
     onSuccess: (result) => toast(result.message),
   });
+  const testFlag = useMutation({
+    mutationFn: (isTest: boolean) => api<Student>(`/students/${id}/test-flag`, { method: 'POST', body: { is_test: isTest } }),
+    onSuccess: async (updated) => {
+      await refresh(updated);
+      toast(updated.is_test ? 'Marked as a test user: no longer counted anywhere.' : 'Counted as a real student again.');
+    },
+  });
   const remove = useMutation({
     mutationFn: () => api(`/students/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
@@ -194,7 +233,7 @@ function StudentDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   const data = student.data;
   return (
     <Drawer onClose={onClose} subtitle={data ? data.email : undefined} title={data?.full_name ?? 'Student'}>
-      <ErrorNote error={student.error ?? suspend.error ?? restore.error ?? signOut.error ?? reset.error ?? remove.error} />
+      <ErrorNote error={student.error ?? suspend.error ?? restore.error ?? signOut.error ?? reset.error ?? testFlag.error ?? remove.error} />
       {data ? (
         <>
           <div className="card">
@@ -255,6 +294,20 @@ function StudentDrawer({ id, onClose }: { id: number; onClose: () => void }) {
                   Email a password reset code
                 </button>
               </div>
+            </div>
+          ) : null}
+
+          {canDelete ? (
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3>Test user</h3>
+              <p className="muted">
+                {data.is_test
+                  ? 'This account is a test user: it is left out of every count, leaderboard and report, and only meets other test users.'
+                  : 'Mark the team’s own or demo accounts so they never count in the dashboard or leaderboards.'}
+              </p>
+              <button className="btn btn-ghost" disabled={testFlag.isPending} onClick={() => testFlag.mutate(!data.is_test)} type="button">
+                {data.is_test ? 'Count as a real student' : 'Mark as test user'}
+              </button>
             </div>
           ) : null}
 
