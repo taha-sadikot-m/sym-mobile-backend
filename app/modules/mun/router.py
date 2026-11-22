@@ -22,6 +22,7 @@ from app.models import Agenda, Committee, CommitteeSeat, ContentStatus, Country,
 from app.models.mun import MunSession
 from app.modules.auth.deps import CurrentStudent, Session
 from app.modules.chanakya import model_speech
+from app.modules.guides import retrieval
 from app.modules.mun import ai
 
 router = APIRouter(prefix="/v1/mun", tags=["mun"])
@@ -275,6 +276,7 @@ class OpponentRef(BaseModel):
 class PoisIn(SpeechIn):
     analysis: SpeechOut
     opponents: list[OpponentRef] = Field(min_length=1, max_length=6)
+    guide_id: uuid.UUID | None = Field(None, description="The student's own study guide for this session")
 
 
 class PoiOut(BaseModel):
@@ -284,8 +286,19 @@ class PoiOut(BaseModel):
 
 
 @router.post("/pois")
-async def pois(body: PoisIn, student: CurrentStudent) -> list[PoiOut]:
+async def pois(body: PoisIn, student: CurrentStudent, session: Session) -> list[PoiOut]:
     await _limit(student.id, "pois", 60)
+    # Study-guide sections on the agenda (the student's own guide first, when they uploaded one).
+    hits = await retrieval.search(
+        session,
+        committee=body.committee,
+        agenda=body.agenda,
+        committee_slug=body.committee_slug,
+        user_id=student.id,
+        guide_id=body.guide_id,
+        limit=4,
+        feature="mun.pois.search",
+    )
     try:
         points = await ai.write_pois(
             committee=body.committee,
@@ -295,6 +308,7 @@ async def pois(body: PoisIn, student: CurrentStudent) -> list[PoiOut]:
             analysis=ai.SpeechShape.model_validate(body.analysis.model_dump()),
             opponents=[item.model_dump() for item in body.opponents],
             user_id=student.id,
+            material=retrieval.material(hits, chars=800),
         )
     except AiUnavailable as error:
         raise _unavailable(error) from error

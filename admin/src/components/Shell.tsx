@@ -23,6 +23,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { label: 'Memberships', to: '/memberships' },
       { label: 'Conference matrices', to: '/matrices' },
       { label: 'Debate topics', to: '/topics' },
+      { label: 'Study guides', to: '/guides' },
       { label: 'Rules & settings', to: '/settings' },
     ],
   },

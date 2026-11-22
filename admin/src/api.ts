@@ -55,6 +55,22 @@ export async function upload<T>(path: string, file: File, fields: Record<string,
   return data as T;
 }
 
+/** Upload a file with extra form fields (e.g. a guide's details as JSON). */
+export async function uploadWith<T>(path: string, file: File, fields: Record<string, string>): Promise<T> {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  form.append('file', file);
+  const response = await fetch(`/admin/api${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-SYM-Admin': '1' },
+    body: form,
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, errorMessage(data));
+  return data as T;
+}
+
 /** Build a query string, skipping empty values. */
 export function query(params: Record<string, string | number | boolean | null | undefined>) {
   const search = new URLSearchParams();
@@ -296,4 +312,38 @@ export type Insights = {
     over_budget: boolean;
     by_feature: { feature: string; calls: number; failures: number; average_ms: number }[];
   };
+};
+
+export type GuideKind = 'sym' | 'un' | 'trusted' | 'conference';
+
+export const GUIDE_KIND_LABELS: Record<GuideKind, string> = {
+  sym: 'SYM guide',
+  un: 'UN document',
+  trusted: 'Trusted source',
+  conference: 'Conference guide',
+};
+
+export type Guide = {
+  id: string;
+  title: string;
+  kind: GuideKind;
+  source_url: string | null;
+  conference: string;
+  committee: string;
+  committee_slug: string | null;
+  agenda: string;
+  year: number | null;
+  licence: string;
+  can_show_text: boolean;
+  tags: string[];
+  excerpt: string;
+  file_name: string | null;
+  sections: number;
+  embedded: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type GuideDetail = Guide & {
+  section_list: { id: string; position: number; heading: string; text: string; embedded: boolean }[];
 };

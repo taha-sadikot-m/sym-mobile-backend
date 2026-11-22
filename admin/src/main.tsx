@@ -14,6 +14,7 @@ import { Memberships } from './pages/Memberships';
 import { Moderation } from './pages/Moderation';
 import { Dashboard } from './pages/Dashboard';
 import { Founder } from './pages/Founder';
+import { Guides } from './pages/Guides';
 import { Seats } from './pages/Seats';
 import { Settings } from './pages/Settings';
 import { Students } from './pages/Students';
@@ -48,6 +49,7 @@ const router = createBrowserRouter(
         { path: 'memberships', element: <Memberships /> },
         { path: 'matrices', element: <Matrices /> },
         { path: 'topics', element: <Topics /> },
+        { path: 'guides', element: <Guides /> },
         { path: 'settings', element: <Settings /> },
         { path: 'students', element: <Students /> },
         { path: 'live', element: <LiveDebates /> },

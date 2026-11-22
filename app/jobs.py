@@ -10,6 +10,7 @@ What the clean-up removes (the retention rules in docs/DATA_AND_PRIVACY.md):
 - unanswered challenges are marked expired once their 48 hours pass
 - invited students with no answer 30 days after the last invite are marked declined and their contact
   details deleted; only the anonymous count stays (founder C12)
+- students' own study guides when they expire (30 days); research packs nobody has opened for 180 days
 No audio is ever stored, so there is none to delete.
 """
 
@@ -25,10 +26,13 @@ from app.models import (
     AdminSession,
     AiCall,
     EmailCode,
+    Guide,
     JobRun,
     Notification,
     RateLimit,
     RefreshToken,
+    ResearchPack,
+    ResearchPackView,
     UsageDaily,
 )
 from app.models.base import utcnow
@@ -97,6 +101,16 @@ async def clean_up() -> dict[str, Any]:
             "notifications": delete(Notification).where(Notification.created_at < now - timedelta(days=90)),
             "ai_calls": delete(AiCall).where(AiCall.created_at < now - timedelta(days=400)),
             "usage_daily": delete(UsageDaily).where(UsageDaily.day < (now - timedelta(days=30)).date()),
+            "own_guides": delete(Guide).where(Guide.owner_user_id.is_not(None), Guide.expires_at < now),
+            "research_packs": delete(ResearchPack).where(
+                ResearchPack.generated_at < now - timedelta(days=180),
+                ~select(ResearchPackView.pack_id)
+                .where(
+                    ResearchPackView.pack_id == ResearchPack.id,
+                    ResearchPackView.opened_at > now - timedelta(days=180),
+                )
+                .exists(),
+            ),
             "challenges_expired": update(Challenge)
             .where(
                 Challenge.status.in_([ChallengeStatus.PENDING, ChallengeStatus.COUNTERED]),

@@ -232,9 +232,12 @@ async def sources_summary(session: AsyncSession) -> SourcesOut:
     alive = p.c.status != InviteStatus.DECLINED
 
     async def grouped(column: Any) -> list[LabelCount]:
-        """Counted case-insensitively ("Lotus School" and "lotus school" are one); shown as first spelled."""
+        """Counted case-insensitively ("Lotus School" and "lotus school" are one); shown as first spelled.
+
+        "First" is byte order (the C collation), so the capitalised spelling wins on every database.
+        """
         same = func.lower(func.trim(column))
-        label = func.coalesce(func.nullif(func.min(func.trim(column)), ""), NOT_GIVEN)
+        label = func.coalesce(func.nullif(func.min(func.trim(column).collate("C")), ""), NOT_GIVEN)
         rows = await session.execute(
             select(label, func.count()).where(alive).group_by(same).order_by(func.count().desc(), label)
         )
@@ -319,10 +322,10 @@ async def leaderboard(
     schools = [
         name
         for (name,) in await session.execute(
-            select(func.min(func.trim(p.c.school)))
+            select(func.min(func.trim(p.c.school).collate("C")))
             .where(p.c.status != InviteStatus.DECLINED, func.trim(p.c.school) != "")
             .group_by(same)
-            .order_by(func.min(func.trim(p.c.school)))
+            .order_by(func.min(func.trim(p.c.school).collate("C")))
         )
     ]
     return LeaderboardOut(

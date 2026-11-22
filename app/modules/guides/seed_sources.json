@@ -1,0 +1,61 @@
+{
+  "notes": "Sources for the practice agenda 'Protecting people displaced by climate change'. Each link was fetched and checked on 22 November 2026. Only the title, link and a short summary written by SYM are stored, never the page's text. Load with: uv run python -m scripts.add_guide --seed",
+  "guides": [
+    {
+      "title": "UN human rights ruling could boost climate change asylum claims",
+      "source_url": "https://news.un.org/en/story/2020/01/1055671",
+      "kind": "un",
+      "conference": "",
+      "committee": "UN General Assembly",
+      "committee_slug": "unga",
+      "agenda": "Protecting people displaced by climate change",
+      "year": 2020,
+      "licence": "Link and SYM's own summary only",
+      "can_show_text": true,
+      "tags": ["climate change", "displacement", "asylum", "human rights", "non-refoulement"],
+      "excerpt": "UN News, 21 January 2020, on the UN Human Rights Committee's decision in Ioane Teitiota's case against New Zealand. The Committee found his right to life had not been violated, because Kiribati still had protection measures in place. But it said countries may not send people back to places where climate change puts their lives at risk, and that a person need not show the danger is imminent, since climate harm can be sudden (storms, floods) or slow (sea-level rise, land degradation). Teitiota complained in 2015 after New Zealand deported him."
+    },
+    {
+      "title": "Obligations of States in respect of Climate Change (Advisory Opinion)",
+      "source_url": "https://www.icj-cij.org/case/187",
+      "kind": "un",
+      "conference": "",
+      "committee": "UN General Assembly",
+      "committee_slug": "unga",
+      "agenda": "Protecting people displaced by climate change",
+      "year": 2025,
+      "licence": "Link and SYM's own summary only",
+      "can_show_text": true,
+      "tags": ["climate change", "international law", "icj", "state obligations"],
+      "excerpt": "The International Court of Justice's case page for the advisory opinion the UN General Assembly asked for on what States are legally obliged to do about climate change. The Court gave its Advisory Opinion on 23 July 2025, after oral hearings from 2 to 13 December 2024 and written statements from many States and organisations in 2023 and 2024. It does not deal with displacement directly, but it is the leading source on States' legal duties on climate change, which delegates cite when arguing who must protect people forced to move."
+    },
+    {
+      "title": "Climate action: migration, environment and climate change (IOM, UN Migration)",
+      "source_url": "https://www.iom.int/migration-environment-and-climate-change",
+      "kind": "un",
+      "conference": "",
+      "committee": "UN General Assembly",
+      "committee_slug": "unga",
+      "agenda": "Protecting people displaced by climate change",
+      "year": null,
+      "licence": "Link and SYM's own summary only",
+      "can_show_text": true,
+      "tags": ["climate change", "migration", "iom", "climate mobility"],
+      "excerpt": "The International Organization for Migration (IOM, the UN migration agency) explains its work on people moving because of a changing climate. Member states have asked IOM to work on this since 2007; in 2015 it became the first UN agency with a global team on the subject, and in 2021 it adopted a ten-year strategy (2021 to 2030) on migration, environment and climate change. Its priorities are migration policy, data, work on the ground and bringing governments together."
+    },
+    {
+      "title": "2025 Global Report on Internal Displacement (GRID)",
+      "source_url": "https://www.internal-displacement.org/global-report/grid2025/",
+      "kind": "trusted",
+      "conference": "Internal Displacement Monitoring Centre (IDMC)",
+      "committee": "UN General Assembly",
+      "committee_slug": "unga",
+      "agenda": "Protecting people displaced by climate change",
+      "year": 2025,
+      "licence": "Link and SYM's own summary only",
+      "can_show_text": true,
+      "tags": ["internal displacement", "disasters", "data", "idmc"],
+      "excerpt": "The Internal Displacement Monitoring Centre's yearly global data on people displaced inside their own countries, covering 2024. The Americas recorded a record 14.5 million internal displacements in 2024, more than the previous five years combined, and about 11 million disaster displacements were in the United States. South Asia's disaster displacements nearly tripled to 9.2 million, and East Asia and the Pacific had their highest disaster displacement figures since 2016."
+    }
+  ]
+}
