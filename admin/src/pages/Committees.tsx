@@ -7,6 +7,7 @@ import {
   Drawer,
   Empty,
   ErrorNote,
+  ListEditor,
   NumberField,
   PageHead,
   SearchInput,
@@ -35,6 +36,7 @@ type Form = {
   decision_rule: string;
   binding: string;
   typical_seats: number | null;
+  roles: string[];
   status: Status;
 };
 
@@ -48,6 +50,7 @@ const EMPTY: Form = {
   decision_rule: '',
   binding: '',
   typical_seats: null,
+  roles: [],
   status: 'draft',
 };
 
@@ -61,6 +64,7 @@ const toForm = (committee: Committee): Form => ({
   decision_rule: committee.decision_rule,
   binding: committee.binding,
   typical_seats: committee.typical_seats,
+  roles: committee.roles,
   status: committee.status,
 });
 
@@ -233,7 +237,7 @@ function CommitteeDrawer({ committee, onClose }: { committee: Committee | null; 
       <div className="row-2">
         <SelectField
           disabled={readOnly}
-          hint={form.seat_type !== 'country' ? 'The app doesn’t support this role type yet — keep it as a draft.' : undefined}
+          hint={form.seat_type !== 'country' ? 'Students choose one of the roles below instead of a country.' : undefined}
           label="Delegates represent"
           onChange={(value) => set('seat_type')(value as SeatType)}
           options={Object.entries(SEAT_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
@@ -247,6 +251,17 @@ function CommitteeDrawer({ committee, onClose }: { committee: Committee | null; 
           value={form.difficulty}
         />
       </div>
+      {form.seat_type !== 'country' ? (
+        <ListEditor
+          disabled={readOnly}
+          hint="Portfolios, outlets or court roles, e.g. Prime Minister, Leader of the Opposition. The app needs at least a few to seat this committee."
+          items={form.roles}
+          label="Roles"
+          max={100}
+          onChange={set('roles')}
+          placeholder="e.g. Minister of Home Affairs"
+        />
+      ) : null}
       <NumberField disabled={readOnly} label="Typical seats" max={500} min={1} onChange={set('typical_seats')} value={form.typical_seats} />
       <TextArea disabled={readOnly} label="What the real body is" maxLength={2000} onChange={set('description')} value={form.description} />
       <TextArea disabled={readOnly} label="How it decides" maxLength={1000} onChange={set('decision_rule')} rows={2} value={form.decision_rule} />

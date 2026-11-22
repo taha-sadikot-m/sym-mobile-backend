@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router';
 import { api, type Seats as SeatsData, type SeatRule } from '../api';
 import { Empty, ErrorNote, PageHead, SearchInput, useCan, useToast } from '../ui';
 import { COMMITTEES_KEY, useCommittees } from './Committees';
-import { COUNTRIES_KEY, GROUPINGS, useCountries } from './Countries';
+import { COUNTRIES_KEY, useCountries } from './Countries';
+import { MEMBERSHIPS_KEY, useMemberships } from './Memberships';
 
 export function Seats() {
   const committees = useCommittees();
@@ -15,7 +16,7 @@ export function Seats() {
   return (
     <>
       <PageHead
-        subtitle="Which countries can be assigned in each committee. Most bodies are open to every UN member; limited bodies like the Security Council seat specific countries."
+        subtitle="Which countries can be assigned in each committee. Most bodies are open to every UN member; limited bodies like the Security Council follow a membership list, so updating the list updates the committee."
         title="Committee seats"
       />
       <ErrorNote error={committees.error} />
@@ -31,7 +32,13 @@ export function Seats() {
               type="button"
             >
               <span>{item.abbr}</span>
-              <span className="muted">{item.seat_rule === 'selected' ? `${item.seat_count} seats` : 'All members'}</span>
+              <span className="muted">
+                {item.seat_rule === 'list'
+                  ? `${item.membership_list?.toUpperCase()} · ${item.seat_count}`
+                  : item.seat_rule === 'selected'
+                    ? `${item.seat_count} seats`
+                    : 'All members'}
+              </span>
             </button>
           ))}
         </div>
@@ -46,25 +53,29 @@ function SeatEditor({ committeeId, name, typical }: { committeeId: string; name:
   const toast = useToast();
   const queryClient = useQueryClient();
   const countries = useCountries();
+  const memberships = useMemberships();
+  const lists = memberships.data?.items.filter((item) => item.kind !== 'all') ?? [];
   const seats = useQuery({ queryKey: ['seats', committeeId], queryFn: () => api<SeatsData>(`/committees/${committeeId}/seats`) });
-  const [draft, setDraft] = useState<{ rule: SeatRule; codes: Set<string> } | null>(null);
+  const [draft, setDraft] = useState<{ rule: SeatRule; codes: Set<string>; list: string } | null>(null);
   const [q, setQ] = useState('');
 
   const rule = draft?.rule ?? seats.data?.seat_rule ?? 'all_un_members';
-  const codes = draft?.codes ?? new Set(seats.data?.country_codes ?? []);
+  const codes = draft?.codes ?? new Set(rule === 'list' ? [] : (seats.data?.country_codes ?? []));
+  const list = draft?.list ?? seats.data?.membership_list ?? lists[0]?.slug ?? '';
+  const followed = lists.find((item) => item.slug === list);
   const dirty = draft !== null;
   const readOnly = !can.editContent;
 
-  const update = (next: Partial<{ rule: SeatRule; codes: Set<string> }>) => setDraft({ rule, codes, ...next });
+  const update = (next: Partial<{ rule: SeatRule; codes: Set<string>; list: string }>) => setDraft({ rule, codes, list, ...next });
   const flip = (code: string) => {
     const next = new Set(codes);
     if (next.has(code)) next.delete(code);
     else next.add(code);
     update({ codes: next });
   };
-  const addGroup = (group: string) => {
+  const addGroup = (members: string[]) => {
     const next = new Set(codes);
-    for (const country of countries.data ?? []) if (country.groupings.includes(group)) next.add(country.code);
+    for (const code of members) next.add(code);
     update({ codes: next });
   };
 
@@ -77,14 +88,21 @@ function SeatEditor({ committeeId, name, typical }: { committeeId: string; name:
     mutationFn: () =>
       api<SeatsData>(`/committees/${committeeId}/seats`, {
         method: 'PUT',
-        body: { seat_rule: rule, country_codes: [...codes] },
+        body: { seat_rule: rule, country_codes: rule === 'selected' ? [...codes] : [], membership_list: rule === 'list' ? list : null },
       }),
     onSuccess: async (saved) => {
       queryClient.setQueryData(['seats', committeeId], saved);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: COMMITTEES_KEY });
       await queryClient.invalidateQueries({ queryKey: COUNTRIES_KEY });
-      toast(saved.seat_rule === 'selected' ? `Saved ${saved.country_codes.length} seats.` : 'Open to all UN members.');
+      await queryClient.invalidateQueries({ queryKey: MEMBERSHIPS_KEY });
+      toast(
+        saved.seat_rule === 'list'
+          ? `Follows ${saved.membership_list?.toUpperCase()} (${saved.country_codes.length} members).`
+          : saved.seat_rule === 'selected'
+            ? `Saved ${saved.country_codes.length} seats.`
+            : 'Open to all UN members.',
+      );
     },
   });
 
@@ -99,6 +117,7 @@ function SeatEditor({ committeeId, name, typical }: { committeeId: string; name:
         {(
           [
             ['all_un_members', 'Open to all UN members'],
+            ['list', 'Follow a membership list'],
             ['selected', 'Only selected countries'],
           ] as const
         ).map(([value, label]) => (
@@ -124,9 +143,9 @@ function SeatEditor({ committeeId, name, typical }: { committeeId: string; name:
           </div>
           {!readOnly ? (
             <div className="chips" aria-label="Add a whole group">
-              {GROUPINGS.map((group) => (
-                <button className="chip" key={group} onClick={() => addGroup(group)} type="button">
-                  + {group}
+              {lists.map((group) => (
+                <button className="chip" key={group.slug} onClick={() => addGroup(group.members)} type="button">
+                  + {group.abbr}
                 </button>
               ))}
               <button className="chip" onClick={() => update({ codes: new Set() })} type="button">
@@ -143,6 +162,27 @@ function SeatEditor({ committeeId, name, typical }: { committeeId: string; name:
               </label>
             ))}
           </div>
+        </>
+      ) : rule === 'list' ? (
+        <>
+          <div className="field">
+            <label htmlFor="membership-list">Membership list</label>
+            <select disabled={readOnly} id="membership-list" onChange={(event) => update({ list: event.target.value })} value={list}>
+              {lists.map((item) => (
+                <option key={item.slug} value={item.slug}>
+                  {item.abbr} — {item.name} ({item.member_count})
+                </option>
+              ))}
+            </select>
+          </div>
+          {followed ? (
+            <p className="muted">
+              Seats exactly the {followed.member_count} members of {followed.abbr}, last checked{' '}
+              {new Date(`${followed.last_checked}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}.
+              {followed.due ? ' This list needs checking — see Memberships.' : ''} Edit the members on the{' '}
+              <a href="/admin/memberships">Memberships</a> page.
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="muted">Any active UN member state can be assigned, randomly or by the student’s choice.</p>

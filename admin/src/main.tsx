@@ -9,6 +9,8 @@ import { Agendas } from './pages/Agendas';
 import { Committees } from './pages/Committees';
 import { Countries } from './pages/Countries';
 import { LiveDebates } from './pages/Live';
+import { Matrices } from './pages/Matrices';
+import { Memberships } from './pages/Memberships';
 import { Moderation } from './pages/Moderation';
 import { Dashboard } from './pages/Dashboard';
 import { Founder } from './pages/Founder';
@@ -43,6 +45,8 @@ const router = createBrowserRouter(
         { path: 'agendas', element: <Agendas /> },
         { path: 'countries', element: <Countries /> },
         { path: 'seats', element: <Seats /> },
+        { path: 'memberships', element: <Memberships /> },
+        { path: 'matrices', element: <Matrices /> },
         { path: 'topics', element: <Topics /> },
         { path: 'settings', element: <Settings /> },
         { path: 'students', element: <Students /> },

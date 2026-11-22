@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.core import audit
-from app.models import CommitteeSeat, Country
+from app.models import CommitteeSeat, Country, MembershipList
 from app.modules.admin_auth.deps import CurrentAdmin, DbSession, client_ip, require_admin_header
 from app.modules.admin_content.common import ContentEditor, apply_changes, conflict, not_found, pairs
 
@@ -15,10 +15,14 @@ router = APIRouter(
 )
 
 Grouping = Annotated[str, Field(min_length=1, max_length=32)]
+Alias = Annotated[str, Field(min_length=2, max_length=120)]
 
 
 class CountryFields(BaseModel):
     name: str = Field(min_length=2, max_length=120)
+    iso3: str | None = Field(None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
+    # Other spellings used to match uploads and lists ("Viet Nam"/"Vietnam").
+    aliases: list[Alias] = Field(default_factory=list, max_length=20)
     region: str = Field(min_length=2, max_length=64)
     is_un_member: bool = True
     groupings: list[Grouping] = Field(default_factory=list, max_length=20)
@@ -32,6 +36,8 @@ class CountryCreate(CountryFields):
 
 class CountryPatch(BaseModel):
     name: str | None = Field(None, min_length=2, max_length=120)
+    iso3: str | None = Field(None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
+    aliases: list[Alias] | None = Field(None, max_length=20)
     region: str | None = Field(None, min_length=2, max_length=64)
     is_un_member: bool | None = None
     groupings: list[Grouping] | None = Field(None, max_length=20)
@@ -42,6 +48,8 @@ class CountryPatch(BaseModel):
 class CountryOut(CountryFields):
     code: str
     seat_count: int
+    # Groups with a membership list (BRICS, EU, NATO…); edited on the Memberships page.
+    blocs: list[str]
     updated_at: datetime
 
 
@@ -52,6 +60,11 @@ async def _out(session: DbSession, countries: list[Country]) -> list[CountryOut]
         .where(CommitteeSeat.country_code.in_([country.code for country in countries]))
         .group_by(CommitteeSeat.country_code),
     )
+    blocs: dict[str, list[str]] = {}
+    for item in await session.scalars(select(MembershipList).order_by(MembershipList.sort_order)):
+        if item.kind == "group":
+            for code in item.members:
+                blocs.setdefault(code, []).append(item.abbr)
     return [
         CountryOut.model_validate(
             {
@@ -59,6 +72,7 @@ async def _out(session: DbSession, countries: list[Country]) -> list[CountryOut]
                     name: getattr(country, name) for name in CountryOut.model_fields if hasattr(country, name)
                 },
                 "seat_count": seats.get(country.code, 0),
+                "blocs": blocs.get(country.code, []),
             }
         )
         for country in countries
@@ -87,7 +101,9 @@ async def create_country(
         raise conflict(f"A country with code {code.upper()} already exists.")
     if await _name_taken(session, body.name):
         raise conflict(f"“{body.name}” already exists.")
-    country = Country(code=code, **body.model_dump(exclude={"code"}))
+    values = body.model_dump(exclude={"code"})
+    values["iso3"] = values["iso3"].upper() if values["iso3"] else None
+    country = Country(code=code, **values)
     session.add(country)
     audit.record(
         session,
@@ -111,7 +127,10 @@ async def update_country(
         raise not_found("Country")
     if body.name and await _name_taken(session, body.name, country.code):
         raise conflict(f"“{body.name}” already exists.")
-    changes = apply_changes(country, body.model_dump(exclude_unset=True))
+    values = body.model_dump(exclude_unset=True)
+    if values.get("iso3"):
+        values["iso3"] = values["iso3"].upper()
+    changes = apply_changes(country, values)
     if changes:
         audit.record(
             session,

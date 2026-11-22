@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api, type Country } from '../api';
-import { Drawer, Empty, ErrorNote, PageHead, SearchInput, TextArea, TextField, Toggle, useCan, useToast } from '../ui';
+import { Drawer, Empty, ErrorNote, ListEditor, PageHead, SearchInput, TextArea, TextField, Toggle, useCan, useToast } from '../ui';
 
 export const COUNTRIES_KEY = ['countries'] as const;
 
@@ -9,7 +9,8 @@ export function useCountries() {
   return useQuery({ queryKey: COUNTRIES_KEY, queryFn: () => api<Country[]>('/countries'), staleTime: 60_000 });
 }
 
-export const GROUPINGS = ['P5', 'G7', 'G20', 'BRICS', 'EU', 'NATO', 'AU', 'Arab League', 'ASEAN'];
+/** Extra tags an admin can add. Groups with a membership list (BRICS, EU, NATO…) come from the Memberships page. */
+export const GROUPINGS = ['G77', 'Non-Aligned Movement', 'OIC', 'Small island states', 'Least developed countries'];
 
 export function Countries() {
   const countries = useCountries();
@@ -20,13 +21,17 @@ export function Countries() {
   const [editing, setEditing] = useState<Country | 'new' | null>(null);
 
   const regions = useMemo(() => [...new Set((countries.data ?? []).map((item) => item.region))].sort(), [countries.data]);
+  const tags = useMemo(
+    () => [...new Set((countries.data ?? []).flatMap((item) => [...item.blocs, ...item.groupings]))].sort(),
+    [countries.data],
+  );
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (countries.data ?? []).filter(
       (item) =>
         (!region || item.region === region) &&
-        (!grouping || item.groupings.includes(grouping)) &&
-        (!needle || `${item.name} ${item.code}`.toLowerCase().includes(needle)),
+        (!grouping || item.groupings.includes(grouping) || item.blocs.includes(grouping)) &&
+        (!needle || `${item.name} ${item.code} ${item.iso3 ?? ''} ${item.aliases.join(' ')}`.toLowerCase().includes(needle)),
     );
   }, [countries.data, q, region, grouping]);
 
@@ -53,7 +58,7 @@ export function Countries() {
         </select>
         <select aria-label="Grouping" onChange={(event) => setGrouping(event.target.value)} value={grouping}>
           <option value="">All groupings</option>
-          {GROUPINGS.map((item) => (
+          {tags.map((item) => (
             <option key={item}>{item}</option>
           ))}
         </select>
@@ -75,7 +80,7 @@ export function Countries() {
                 <tr className="clickable" key={item.code} onClick={() => setEditing(item)}>
                   <td>
                     <div className="title">
-                      {item.name} <span className="mono">{item.code.toUpperCase()}</span>
+                      {item.name} <span className="mono">{item.code.toUpperCase()}{item.iso3 ? ` · ${item.iso3}` : ''}</span>
                     </div>
                     <div className="sub">
                       {!item.is_active ? 'Hidden from the app · ' : ''}
@@ -85,7 +90,7 @@ export function Countries() {
                   </td>
                   <td className="hide-sm">{item.region}</td>
                   <td className="hide-sm">
-                    {item.groupings.map((group) => (
+                    {[...item.blocs, ...item.groupings].map((group) => (
                       <span className="tag" key={group}>
                         {group}
                       </span>
@@ -106,7 +111,7 @@ export function Countries() {
   );
 }
 
-type Form = Omit<Country, 'seat_count' | 'updated_at'>;
+type Form = Omit<Country, 'seat_count' | 'updated_at' | 'blocs'>;
 
 function CountryDrawer({ country, regions, onClose }: { country: Country | null; regions: string[]; onClose: () => void }) {
   const can = useCan();
@@ -114,13 +119,25 @@ function CountryDrawer({ country, regions, onClose }: { country: Country | null;
   const queryClient = useQueryClient();
   const readOnly = !can.editContent;
   const [form, setForm] = useState<Form>(
-    country ?? { code: '', name: '', region: regions[0] ?? '', is_un_member: true, groupings: [], summary: '', is_active: true },
+    country ?? {
+      code: '',
+      iso3: null,
+      name: '',
+      aliases: [],
+      region: regions[0] ?? '',
+      is_un_member: true,
+      groupings: [],
+      summary: '',
+      is_active: true,
+    },
   );
   const set = <K extends keyof Form>(key: K) => (value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
 
   const save = useMutation({
     mutationFn: () => {
-      const { code, ...rest } = form;
+      const { code, ...fields } = form;
+      const rest = { ...fields, iso3: fields.iso3?.trim() ? fields.iso3.trim().toUpperCase() : null };
+      delete (rest as Partial<Country>).blocs;
       return country
         ? api<Country>(`/countries/${country.code}`, { method: 'PATCH', body: rest })
         : api<Country>('/countries', { method: 'POST', body: { code, ...rest } });
@@ -170,6 +187,26 @@ function CountryDrawer({ country, regions, onClose }: { country: Country | null;
           value={form.code.toUpperCase()}
         />
       </div>
+      <TextField
+        disabled={readOnly}
+        hint="ISO three-letter code"
+        label="Alpha-3 code"
+        maxLength={3}
+        onChange={(value) => set('iso3')(value.toUpperCase())}
+        value={form.iso3 ?? ''}
+      />
+      <ListEditor
+        disabled={readOnly}
+        hint="Other spellings used in matrices and lists (Viet Nam / Vietnam). Uploads match by any of them."
+        items={form.aliases}
+        label="Other names"
+        max={20}
+        onChange={set('aliases')}
+        placeholder="e.g. Ivory Coast"
+      />
+      {country?.blocs.length ? (
+        <p className="muted">Member of {country.blocs.join(', ')} (from the Memberships page).</p>
+      ) : null}
       <div className="field">
         <label htmlFor="region">Regional group</label>
         <input disabled={readOnly} id="region" list="regions" onChange={(event) => set('region')(event.target.value)} value={form.region} />
@@ -180,7 +217,7 @@ function CountryDrawer({ country, regions, onClose }: { country: Country | null;
         </datalist>
       </div>
       <div className="field">
-        <span className="field-label">Groupings</span>
+        <span className="field-label">Other groupings</span>
         <div className="chips">
           {GROUPINGS.map((group) => {
             const on = form.groupings.includes(group);

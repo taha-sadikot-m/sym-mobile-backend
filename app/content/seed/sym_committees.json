@@ -1,0 +1,229 @@
+{
+  "source": "Written for SYM, 22 Nov 2026: bodies the founder asked for (spec 5a-1) that are not in the MyMUN catalogue — Rajya Sabha, the regional and international groups, the Historical Security Council and three UN agencies. Agendas are suggestions; the student types the agenda.",
+  "committees": [
+    {
+      "id": "rajya-sabha",
+      "name": "Rajya Sabha",
+      "abbr": "Rajya Sabha",
+      "category": "Indian committee",
+      "seat_type": "portfolio",
+      "difficulty": "Intermediate",
+      "typical_seats": null,
+      "real_body": "The Council of States: up to 250 members, most elected by state legislatures and 12 nominated by the President, with the Vice-President of India in the chair",
+      "decision_rule": "Bills pass by a majority of members present and voting; constitutional amendments need a special majority",
+      "binding": "Mock legislation",
+      "agenda_library": [
+        {"title": "The Digital Personal Data Protection rules and the right to privacy", "theme": "Technology and rights"},
+        {"title": "Delimitation after the next census and the balance between states", "theme": "Federalism"},
+        {"title": "Reforming the National Eligibility cum Entrance Test (NEET)", "theme": "Education"},
+        {"title": "Simultaneous elections: the One Nation One Election bill", "theme": "Electoral reform"}
+      ]
+    },
+    {
+      "id": "historical-unsc",
+      "name": "Historical Security Council",
+      "abbr": "HSC",
+      "category": "Special format",
+      "seat_type": "country",
+      "difficulty": "Advanced",
+      "typical_seats": 15,
+      "real_body": "The Security Council recreated on a set past date: delegates may use only what was known then, and the members are the ones seated on that date",
+      "decision_rule": "As the Council at the time: nine votes and no veto from a permanent member (seven of eleven before 1966)",
+      "binding": "In-scenario",
+      "agenda_library": [
+        {"title": "The Cuban Missile Crisis (October 1962)", "theme": "Historical crisis"},
+        {"title": "The Suez Crisis (October 1956)", "theme": "Historical crisis"},
+        {"title": "The Iraqi invasion of Kuwait (August 1990)", "theme": "Historical crisis"},
+        {"title": "The situation in Rwanda (April 1994)", "theme": "Historical crisis"}
+      ]
+    },
+    {
+      "id": "g20",
+      "name": "Group of Twenty",
+      "abbr": "G20",
+      "category": "International group",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 19,
+      "real_body": "19 countries plus the European Union and the African Union; together about 85% of world output. Leaders meet once a year under a rotating presidency",
+      "decision_rule": "Consensus on a leaders' declaration",
+      "binding": "Not binding; political commitments",
+      "agenda_library": [
+        {"title": "Debt relief for low-income countries under the Common Framework", "theme": "Global economy"},
+        {"title": "A global minimum tax on the very wealthy", "theme": "Global economy"},
+        {"title": "Critical minerals supply chains and the energy transition", "theme": "Energy and climate"},
+        {"title": "Governing artificial intelligence across borders", "theme": "Cyber and AI"}
+      ]
+    },
+    {
+      "id": "g7",
+      "name": "Group of Seven",
+      "abbr": "G7",
+      "category": "International group",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 7,
+      "real_body": "Seven large advanced economies (Canada, France, Germany, Italy, Japan, the United Kingdom, the United States); the European Union also takes part",
+      "decision_rule": "Consensus on a leaders' communiqué",
+      "binding": "Not binding; political commitments",
+      "agenda_library": [
+        {"title": "Economic security and supply chain resilience", "theme": "Global economy"},
+        {"title": "Support for Ukraine's reconstruction", "theme": "Armed conflicts"},
+        {"title": "Climate finance commitments to developing countries", "theme": "Energy and climate"}
+      ]
+    },
+    {
+      "id": "brics",
+      "name": "BRICS",
+      "abbr": "BRICS",
+      "category": "International group",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 10,
+      "real_body": "Ten emerging economies (Brazil, Russia, India, China, South Africa, Egypt, Ethiopia, Indonesia, Iran, the United Arab Emirates), with partner countries around them; India chairs in 2026",
+      "decision_rule": "Consensus",
+      "binding": "Not binding; summit declarations",
+      "agenda_library": [
+        {"title": "Trade in local currencies and reducing dependence on the US dollar", "theme": "Global economy"},
+        {"title": "Reform of the IMF, the World Bank and the Security Council", "theme": "Global governance"},
+        {"title": "Expanding the New Development Bank's lending", "theme": "Development"}
+      ]
+    },
+    {
+      "id": "asean",
+      "name": "Association of Southeast Asian Nations",
+      "abbr": "ASEAN",
+      "category": "Regional organisation",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 11,
+      "real_body": "Eleven Southeast Asian states; Timor-Leste became the eleventh member in October 2025",
+      "decision_rule": "Consultation and consensus",
+      "binding": "Declarations are political; some agreements bind those who ratify them",
+      "agenda_library": [
+        {"title": "A code of conduct in the South China Sea", "theme": "Maritime and border disputes"},
+        {"title": "The crisis in Myanmar and the Five-Point Consensus", "theme": "Armed conflicts"},
+        {"title": "Scam centres and cross-border cybercrime", "theme": "Crime and drugs"}
+      ]
+    },
+    {
+      "id": "sco",
+      "name": "Shanghai Cooperation Organisation",
+      "abbr": "SCO",
+      "category": "Regional organisation",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 10,
+      "real_body": "Ten Eurasian states: Belarus, China, India, Iran, Kazakhstan, Kyrgyzstan, Pakistan, Russia, Tajikistan and Uzbekistan",
+      "decision_rule": "Consensus",
+      "binding": "Not binding; summit declarations",
+      "agenda_library": [
+        {"title": "Countering terrorism, separatism and extremism in the region", "theme": "Terrorism and extremism"},
+        {"title": "Connectivity and transport corridors across Eurasia", "theme": "Development"},
+        {"title": "Water sharing in Central Asia", "theme": "Energy and climate"}
+      ]
+    },
+    {
+      "id": "saarc",
+      "name": "South Asian Association for Regional Cooperation",
+      "abbr": "SAARC",
+      "category": "Regional organisation",
+      "seat_type": "country",
+      "difficulty": "Beginner",
+      "typical_seats": 8,
+      "real_body": "Eight South Asian states: Afghanistan, Bangladesh, Bhutan, India, the Maldives, Nepal, Pakistan and Sri Lanka. No summit has been held since 2014",
+      "decision_rule": "Unanimity; bilateral disputes are kept off the agenda",
+      "binding": "Agreements bind those who ratify them",
+      "agenda_library": [
+        {"title": "Disaster preparedness for floods and cyclones in South Asia", "theme": "Humanitarian crises"},
+        {"title": "Reviving the South Asian Free Trade Area", "theme": "Global economy"},
+        {"title": "Cross-border energy trade and a regional power grid", "theme": "Energy and climate"}
+      ]
+    },
+    {
+      "id": "eu",
+      "name": "European Union (European Council)",
+      "abbr": "EU",
+      "category": "Regional organisation",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 27,
+      "real_body": "The heads of state or government of the 27 member states set the EU's direction; laws are made by the Commission, the Parliament and the Council",
+      "decision_rule": "Usually consensus; some Council decisions by qualified majority (55% of states with 65% of the population)",
+      "binding": "Regulations bind all member states",
+      "agenda_library": [
+        {"title": "The Pact on Migration and Asylum and sharing responsibility", "theme": "Migration and refugees"},
+        {"title": "Enlargement: Ukraine, Moldova and the Western Balkans", "theme": "Global governance"},
+        {"title": "A common European defence and the arms industry", "theme": "Armed conflicts"}
+      ]
+    },
+    {
+      "id": "commonwealth",
+      "name": "Commonwealth Heads of Government Meeting",
+      "abbr": "CHOGM",
+      "category": "International group",
+      "seat_type": "country",
+      "difficulty": "Beginner",
+      "typical_seats": 20,
+      "real_body": "The leaders of the 56 Commonwealth countries, most of them former parts of the British Empire, meeting every two years",
+      "decision_rule": "Consensus on a communiqué",
+      "binding": "Not binding",
+      "agenda_library": [
+        {"title": "Climate resilience for small island states", "theme": "Energy and climate"},
+        {"title": "Youth employment and skills across the Commonwealth", "theme": "Development"},
+        {"title": "Reparations and the legacy of the transatlantic slave trade", "theme": "Human rights"}
+      ]
+    },
+    {
+      "id": "fao",
+      "name": "Food and Agriculture Organization",
+      "abbr": "FAO",
+      "category": "UN agency",
+      "seat_type": "country",
+      "difficulty": "Beginner",
+      "typical_seats": 20,
+      "real_body": "UN agency leading work against hunger; open to all member states",
+      "decision_rule": "Majority of votes cast in the FAO Conference",
+      "binding": "Recommendations",
+      "agenda_library": [
+        {"title": "Food security and resilient agriculture in a changing climate", "theme": "Food and agriculture"},
+        {"title": "Sustainable fisheries and illegal fishing", "theme": "Food and agriculture"},
+        {"title": "Reducing food loss and waste", "theme": "Food and agriculture"}
+      ]
+    },
+    {
+      "id": "ilo",
+      "name": "International Labour Organization",
+      "abbr": "ILO",
+      "category": "UN agency",
+      "seat_type": "country",
+      "difficulty": "Beginner",
+      "typical_seats": 20,
+      "real_body": "UN agency where governments, employers and workers set labour standards together",
+      "decision_rule": "Two-thirds majority to adopt a convention",
+      "binding": "Conventions bind states that ratify them",
+      "agenda_library": [
+        {"title": "Decent work for young people", "theme": "Development"},
+        {"title": "Protecting platform and gig workers", "theme": "Development"},
+        {"title": "Ending child labour in global supply chains", "theme": "Human rights"}
+      ]
+    },
+    {
+      "id": "unfccc",
+      "name": "UN Framework Convention on Climate Change (COP)",
+      "abbr": "UNFCCC",
+      "category": "UN body",
+      "seat_type": "country",
+      "difficulty": "Intermediate",
+      "typical_seats": 25,
+      "real_body": "The yearly Conference of the Parties (COP) of the 1992 climate convention, which produced the Paris Agreement",
+      "decision_rule": "Consensus",
+      "binding": "The Paris Agreement binds its parties to report and update their pledges",
+      "agenda_library": [
+        {"title": "Climate finance for developing countries after Baku", "theme": "Energy and climate"},
+        {"title": "Implementing the Paris Agreement's next round of pledges", "theme": "Energy and climate"},
+        {"title": "Funding loss and damage for vulnerable countries", "theme": "Energy and climate"}
+      ]
+    }
+  ]
+}

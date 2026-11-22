@@ -20,6 +20,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { label: 'Agendas', to: '/agendas' },
       { label: 'Countries', to: '/countries' },
       { label: 'Committee seats', to: '/seats' },
+      { label: 'Memberships', to: '/memberships' },
+      { label: 'Conference matrices', to: '/matrices' },
       { label: 'Debate topics', to: '/topics' },
       { label: 'Rules & settings', to: '/settings' },
     ],

@@ -165,3 +165,8 @@ h3 { font-family: var(--display); color: var(--navy); margin: 0; font-size: 16px
 
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+/* Memberships and conference matrices */
+.alert-warn { background: var(--gold-fill); color: var(--text); }
+.matrix-upload { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; }
+@media (max-width: 960px) { .matrix-upload { grid-template-columns: 1fr; } }

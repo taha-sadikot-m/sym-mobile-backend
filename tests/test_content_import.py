@@ -40,22 +40,26 @@ async def test_seed_sets_statuses_and_default_seats() -> None:
         drafts = set(
             await session.scalars(select(Committee.slug).where(Committee.status == ContentStatus.DRAFT))
         )
-        assert drafts == {"crisis", "press", "icj", "icc", "aippm", "lok-sabha"}
+        # Role committees used to wait as drafts; with roles to seat they are published.
+        assert drafts == set()
+        assert set(result.committees_given_roles) == {
+            "crisis", "press", "icj", "icc", "aippm", "lok-sabha", "rajya-sabha"
+        }
+        lok_sabha = await session.scalar(select(Committee).where(Committee.slug == "lok-sabha"))
+        assert lok_sabha is not None and "Prime Minister" in lok_sabha.roles
 
         in_review = await session.scalar(select(func.count()).where(Agenda.status == ContentStatus.IN_REVIEW))
         assert in_review == 48
 
         unsc = await session.scalar(select(Committee).where(Committee.slug == "unsc"))
-        assert unsc is not None and unsc.seat_rule == SeatRule.SELECTED
-        seats = set(
-            await session.scalars(
-                select(CommitteeSeat.country_code).where(CommitteeSeat.committee_id == unsc.id)
-            )
+        assert unsc is not None and unsc.seat_rule == SeatRule.LIST and unsc.membership_list == "unsc"
+        seats = await session.scalar(
+            select(func.count()).where(CommitteeSeat.committee_id == unsc.id)
         )
-        assert {"cn", "fr", "ru", "gb", "us"} <= seats and len(seats) == 15
+        assert seats == 0  # the seats come from the membership list
 
         india = await session.get(Country, "in")
-        assert india is not None and "BRICS" in india.groupings and india.summary
+        assert india is not None and india.iso3 == "IND" and india.summary
 
 
 async def test_reimport_keeps_admin_decisions() -> None:
