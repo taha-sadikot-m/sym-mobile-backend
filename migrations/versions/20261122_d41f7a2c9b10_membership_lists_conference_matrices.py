@@ -1,7 +1,7 @@
 """membership lists, conference matrices, country codes and committee roles
 
 Revision ID: d41f7a2c9b10
-Revises: c6b634a536c4
+Revises: e3a91f5c7d20
 Create Date: 2026-11-22 14:00:00.000000
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "d41f7a2c9b10"
-down_revision: str | None = "c6b634a536c4"
+down_revision: str | None = "e3a91f5c7d20"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
