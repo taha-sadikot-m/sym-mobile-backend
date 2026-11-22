@@ -15,6 +15,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { label: 'Countries', to: '/countries' },
       { label: 'Committee seats', to: '/seats' },
       { label: 'Debate topics', to: '/topics' },
+      { label: 'Study guides', to: '/guides' },
       { label: 'Rules & settings', to: '/settings' },
     ],
   },
