@@ -25,6 +25,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { label: 'Live debates', to: '/live' },
       { label: 'Moderation', to: '/moderation' },
       { label: 'Notifications', to: '/notifications' },
+      { label: 'Plans & payments', to: '/plans', roles: ['super_admin', 'analyst'] },
     ],
   },
   {

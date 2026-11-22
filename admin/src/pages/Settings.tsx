@@ -36,6 +36,20 @@ const FIELDS: Record<string, { label: string; suffix?: string; hint?: string }> 
   gemini_output_per_million: { label: 'Gemini output', suffix: 'USD / 1M tokens' },
   deepgram_per_minute: { label: 'Deepgram', suffix: 'USD / minute' },
   daily_budget_usd: { label: 'Daily AI budget', suffix: 'USD', hint: 'The dashboard warns above this.' },
+  launch_offer_ends: { label: 'Launch offer ends', hint: 'Last day, YYYY-MM-DD (India time). Empty ends it now.' },
+  free_daily_chanakya_tries: { label: 'Free Chanakya tries', suffix: 'a day', hint: 'A scored recording or a translation.' },
+  fair_use_daily_tries: { label: 'Fair-use cap on Unlimited', suffix: 'tries a day' },
+  daily_chat_messages: { label: 'Free chat messages', suffix: 'a day' },
+  unlimited_daily_chat_messages: { label: 'Chat messages on Unlimited', suffix: 'a day' },
+  free_model_speech_per_day: { label: 'Free model speech plays', suffix: 'a day' },
+  free_pro_feedbacks: { label: 'Free Pro debate feedbacks', hint: 'During the launch offer, once per debate.' },
+  mun_sessions_per_month: { label: 'MUN sessions on the MUN Plan', suffix: 'a month' },
+  trial_days: { label: 'Free trial', suffix: 'days', hint: '0 turns trials off.' },
+  price_chanakya_monthly: { label: 'Chanakya Unlimited', suffix: '₹ a month', hint: 'GST included. Match the Play and Razorpay prices.' },
+  price_mun_monthly: { label: 'MUN Plan', suffix: '₹ a month', hint: 'GST included. Match the Play and Razorpay prices.' },
+  price_mun_3_pack: { label: 'MUN 3-session pack', suffix: '₹' },
+  price_pro_feedback_5_pack: { label: 'Pro feedback 5-pack', suffix: '₹' },
+  group_mun_enabled: { label: 'Group MUN is open', hint: 'MUN Plan only.' },
 };
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -46,6 +60,7 @@ const DESCRIPTIONS: Record<string, string> = {
   features: 'Switch whole features on or off in the app without a new release.',
   app_versions: 'Ask students to update the app.',
   ai_costs: 'Only used to estimate spend on the dashboard. Check your providers’ current prices.',
+  plans: 'Free limits, the launch offer and prices. The app follows within a minute, without an update.',
 };
 
 export function Settings() {
@@ -69,7 +84,8 @@ export function Settings() {
   );
 }
 
-function SettingCard({ setting }: { setting: Setting }) {
+/** One settings group, editable by super admins (also used on the Plans page). */
+export function SettingCard({ setting }: { setting: Setting }) {
   const can = useCan();
   const toast = useToast();
   const queryClient = useQueryClient();
