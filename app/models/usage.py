@@ -1,10 +1,11 @@
-"""What the outside AI services were asked to do (the admin dashboard's usage and cost view), and each
-student's daily free allowance."""
+"""What the outside AI services were asked to do (the admin dashboard's usage and cost view).
+
+Each student's free allowance lives in app.models.plans (usage_counters)."""
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, String
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,14 +30,3 @@ class AiCall(Base):
     # Tamil and Hindi script cost more tokens per word, so the dashboard can compare.
     language: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-
-
-class UsageDaily(Base):
-    """Free-plan counters per student per India day (spec 8): scored attempts and Chanakya messages."""
-
-    __tablename__ = "usage_daily"
-
-    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
-    scored_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    chat_messages: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

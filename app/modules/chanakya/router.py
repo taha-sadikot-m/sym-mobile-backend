@@ -99,7 +99,9 @@ async def chat_reply(body: ReplyIn, student: CurrentStudent) -> ReplyOut:
         await daily_limits.give_back(ticket)
         raise _unavailable() from error
     return ReplyOut(
-        reply=result.reply, english_line=_line(language, result.english_line), remaining=ticket.remaining
+        reply=result.reply,
+        english_line=_line(language, result.english_line),
+        remaining=ticket.remaining or 0,
     )
 
 
@@ -270,7 +272,7 @@ async def score_attempt(body: ScoreIn, student: CurrentStudent) -> ScoreOut:
             else None
         ),
         grammar=[GrammarOut(said=item.said, better=item.better, why=item.why) for item in result.grammar],
-        remaining=ticket.remaining,
+        remaining=ticket.remaining or 0,
     )
 
 
@@ -291,11 +293,13 @@ class UsageOut(BaseModel):
 
 @router.get("/usage")
 async def usage_today(student: CurrentStudent) -> UsageOut:
-    used = await daily_limits.used_today(student.id)
+    """Today's counts and limits (from the admin's plan settings; the fair-use cap on Chanakya Unlimited)."""
+    statuses = await daily_limits.allowance(student.id)
 
     def allowance(kind: daily_limits.Kind) -> AllowanceOut:
-        limit = daily_limits.LIMITS[kind]
-        return AllowanceOut(used=used[kind], limit=limit, remaining=max(0, limit - used[kind]))
+        status_ = statuses[kind]
+        limit = status_.limit or 0
+        return AllowanceOut(used=status_.used, limit=limit, remaining=max(0, limit - status_.used))
 
     return UsageOut(
         day=daily_limits.today().isoformat(),

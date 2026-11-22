@@ -25,8 +25,9 @@ from app.models.content import (
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
+from app.models.plans import Entitlement, PaymentEvent, PlanCredit, Purchase, UsageCounter, UsageUnlock
 from app.models.reports import REPORT_SOURCES, FeedbackReport
-from app.models.usage import AiCall, UsageDaily
+from app.models.usage import AiCall
 
 __all__ = [
     "MOBILE_SCHEMA",
@@ -53,19 +54,24 @@ __all__ = [
     "DebateTopic",
     "Difficulty",
     "EmailCode",
+    "Entitlement",
     "FeedbackReport",
     "JobRun",
     "LiveEvent",
     "LiveResult",
     "MunSession",
     "Notification",
+    "PaymentEvent",
+    "PlanCredit",
     "Profile",
+    "Purchase",
     "PushToken",
     "RateLimit",
     "RefreshToken",
     "ReportStatus",
     "SeatRule",
     "SeatType",
-    "UsageDaily",
+    "UsageCounter",
+    "UsageUnlock",
     "UserReport",
 ]
