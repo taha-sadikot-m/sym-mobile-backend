@@ -24,7 +24,9 @@ from app.ai.safety import plain
 from app.models import Guide, GuideSection
 from app.models.base import utcnow
 
-MIN_SIMILARITY = 0.6  # Gemini embeddings: related passages score ~0.7+, unrelated ones ~0.5
+# Measured with gemini-embedding-001 (768 numbers), agenda query vs passages: related 0.66-0.72,
+# unrelated (other UN topics) 0.53-0.59.
+MIN_SIMILARITY = 0.62
 COMMITTEE_BOOST = 0.04
 OWN_GUIDE_BOOST = 0.08
 CANDIDATES = 40
