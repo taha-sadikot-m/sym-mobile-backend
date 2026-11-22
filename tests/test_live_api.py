@@ -109,12 +109,10 @@ def turn(user_id: int, slot: int, text: str, phase: str = "opening") -> dict[str
     }
 
 
-async def test_search_finds_students_by_username_or_name(pair: Pair) -> None:
-    found = (await pair.client.get("/v1/users/search", headers=pair.a, params={"q": "@kab"})).json()
-    assert [person["username"] for person in found] == ["kabir_s"]
-    assert (
-        await pair.client.get("/v1/users/search", headers=pair.a, params={"q": "riya"})
-    ).json() == []  # not yourself
+async def test_search_never_finds_other_students(pair: Pair) -> None:
+    # Retired (founder's change list v3, A-17): strangers can't look students up, even by exact username.
+    found = await pair.client.get("/v1/users/search", headers=pair.a, params={"q": "@kabir_s"})
+    assert found.status_code == 200 and found.json() == []
 
 
 async def test_challenge_lifecycle_and_coin_toss(pair: Pair) -> None:

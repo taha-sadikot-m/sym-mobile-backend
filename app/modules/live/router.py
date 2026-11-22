@@ -30,7 +30,6 @@ from app.modules.live import judge as live_judge
 from app.modules.live.clock import done_at_ms
 from app.modules.me import safety
 from app.modules.reports import service as feedback_reports
-from app.web.users import users
 
 router = APIRouter(prefix="/v1", tags=["live debates"])
 
@@ -85,36 +84,13 @@ class PersonOut(BaseModel):
 async def search_users(
     student: CurrentStudent, session: Session, q: Annotated[str, Query(min_length=2, max_length=60)]
 ) -> list[PersonOut]:
-    """Other app students by @username or name. Blocked people and paused accounts never appear."""
-    await ratelimit.hit(f"search:{student.id}", limit=120, per_seconds=60 * 10)
-    band = safety.age_band(student.profile)
-    if band is None:
-        return []
-    oldest, youngest = safety.birth_years(band)
-    needle = q.strip().lstrip("@").lower()
-    blocked = (
-        select(Block.blocked_id)
-        .where(Block.blocker_id == student.id)
-        .union(select(Block.blocker_id).where(Block.blocked_id == student.id))
-    )
-    rows = await session.execute(
-        select(users.c.id, users.c.full_name, Profile.username, Profile.institution)
-        .join(Profile, Profile.user_id == users.c.id)
-        .where(
-            users.c.id != student.id,
-            users.c.is_active,
-            Profile.app_status == AppStatus.ACTIVE,
-            users.c.id.not_in(blocked),
-            Profile.birth_year.between(oldest, youngest),
-            or_(func.lower(Profile.username).startswith(needle), users.c.full_name.ilike(f"%{needle}%")),
-        )
-        .order_by(func.lower(Profile.username) == needle, users.c.full_name)
-        .limit(10)
-    )
-    return [
-        PersonOut(id=str(uid), name=name, username=username or "", school="")
-        for uid, name, username, _school in rows
-    ]
+    """Retired: students can no longer look up other students (founder's change list v3, Part A item 17).
+
+    Kept so the 1.4 app, which still calls it, gets an empty list instead of an error. Students challenge
+    friends with an invite link or code, or someone they have debated before.
+    """
+    del student, session, q
+    return []
 
 
 # ---------- Challenges ----------
