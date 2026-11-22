@@ -29,6 +29,11 @@ FEATURES: dict[str, str] = {
     "chanakya.reply": "Chanakya — chat replies",
     "chanakya.brief": "Chanakya — the “Before you record” card",
     "chanakya.score": "Chanakya — scoring a practice attempt (content, tip, better line, grammar)",
+    "chanakya.model_speech": "Chanakya — “Hear it done well”, the student's speech improved",
+    "mun.model_speech": "MUN — “Hear it done well” for GSL and caucus speeches",
+    "chanakya.say_it": "Chanakya — “Say it in English” (Tamil or Hindi to Simple and Confident English)",
+    "chanakya.translate": "Chanakya — “Translate my speech” (a Tamil or Hindi speech in English)",
+    "chanakya.word": "Chanakya — Word help (an English word's meaning)",
 }
 
 

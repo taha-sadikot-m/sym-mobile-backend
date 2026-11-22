@@ -27,6 +27,7 @@ from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
 from app.models.reports import REPORT_SOURCES, FeedbackReport
 from app.models.usage import AiCall, UsageDaily
+from app.models.words import WordMeaning
 
 __all__ = [
     "MOBILE_SCHEMA",
@@ -68,4 +69,5 @@ __all__ = [
     "SeatType",
     "UsageDaily",
     "UserReport",
+    "WordMeaning",
 ]
