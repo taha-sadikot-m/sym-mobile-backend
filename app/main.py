@@ -31,6 +31,7 @@ from app.modules.admin_dashboard.router import router as admin_dashboard_router
 from app.modules.admin_insights.router import router as admin_insights_router
 from app.modules.admin_live.router import router as admin_live_router
 from app.modules.admin_notify.router import router as admin_notify_router
+from app.modules.admin_plans.router import router as admin_plans_router
 from app.modules.admin_students.router import router as admin_students_router
 from app.modules.admin_system.router import router as admin_system_router
 from app.modules.auth.router import router as auth_router
@@ -46,6 +47,7 @@ from app.modules.legal.router import router as legal_router
 from app.modules.live.router import router as live_router
 from app.modules.me.router import router as me_router
 from app.modules.mun.router import router as mun_router
+from app.modules.plans.router import router as plans_router
 from app.modules.reports.router import router as reports_router
 from app.web.contract import check_contract
 
@@ -140,6 +142,7 @@ def create_app() -> FastAPI:
     app.include_router(debates_router)
     app.include_router(chanakya_router)
     app.include_router(reports_router)
+    app.include_router(plans_router)
     app.include_router(auth_router)
     app.include_router(invites_router)
     app.include_router(health_router)
@@ -167,6 +170,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_dashboard_router)
     app.include_router(admin_invites.router)
     app.include_router(admin_guides_router)
+    app.include_router(admin_plans_router)
 
     if settings.cors_origins:
         # Only the Expo web preview needs this; the phone app isn't a browser.

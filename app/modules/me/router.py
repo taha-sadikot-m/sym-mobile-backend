@@ -21,18 +21,21 @@ from app.models import (
     CodePurpose,
     ConsentStatus,
     EmailCode,
+    Entitlement,
     FeedbackReport,
     Guide,
     ImportedStudent,
     LiveEvent,
     LiveResult,
     MunSession,
+    PlanCredit,
     Profile,
     PushToken,
     RateLimit,
     RefreshToken,
     ResearchPackView,
-    UsageDaily,
+    UsageCounter,
+    UsageUnlock,
     UserReport,
 )
 from app.models.base import utcnow
@@ -337,12 +340,13 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     """Remove personal data for a student (shared with the admin console's delete action).
 
     Deleted: profile, SYM's imported record for them (founder C12), sign-in tokens and codes, MUN sessions,
-    feedback reports (My Growth), their own study guides and "My research" list, daily usage counters, their
-    spoken turns in live debates, their private live reports, blocks, reports they filed, rate-limit counters
-    keyed by their email. Anonymised: the shared `users` row (kept because website history points to it),
-    their messages in the website's debate transcripts (emptied with UPDATE — this backend never deletes
-    website rows), AI usage rows.
-    Reports *about* them are kept for the moderation record.
+    feedback reports (My Growth), their own study guides and "My research" list, usage counters and unlocks,
+    plans and pack credits, their spoken turns in live debates, their private live reports, blocks, reports
+    they filed, rate-limit counters keyed by their email. Anonymised: the shared `users` row (kept because
+    website history points to it), their messages in the website's debate transcripts (emptied with UPDATE —
+    this backend never deletes website rows), AI usage rows.
+    Reports *about* them are kept for the moderation record; purchase records are kept (amounts and provider
+    ids only) because tax law requires them.
     """
     old_email = await session.scalar(select(users.users.c.email).where(users.users.c.id == user_id))
     uid = str(user_id)
@@ -352,7 +356,8 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     await session.execute(delete(Guide).where(Guide.owner_user_id == user_id))
     await session.execute(delete(ResearchPackView).where(ResearchPackView.user_id == user_id))
     await session.execute(delete(PushToken).where(PushToken.user_id == user_id))
-    await session.execute(delete(UsageDaily).where(UsageDaily.user_id == user_id))
+    for counted in (UsageCounter, UsageUnlock, PlanCredit, Entitlement):
+        await session.execute(delete(counted).where(counted.user_id == user_id))
     await session.execute(delete(LiveEvent).where(LiveEvent.user_id == user_id, LiveEvent.kind == "turn"))
     await session.execute(
         update(LiveResult)

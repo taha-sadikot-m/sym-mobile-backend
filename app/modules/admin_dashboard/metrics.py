@@ -21,7 +21,6 @@ from sqlalchemy import Float, Select, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.content.settings import AiCosts
-from app.core.daily_limits import INDIA
 from app.core.real_users import real_user
 from app.models import (
     REPORT_SOURCES,
@@ -36,6 +35,7 @@ from app.models.base import utcnow
 from app.models.usage import AiCall
 from app.modules.admin_dashboard.people import debates_per_user, mobile_debate, people
 from app.modules.reports.skills import skill_values
+from app.plans.entitlements import INDIA
 from app.students import invites
 from app.web.debates import debate_messages, debate_sessions
 

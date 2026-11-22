@@ -145,9 +145,7 @@ async def confirm_membership(
         target_type="membership_list",
         target_id=slug,
         ip=client_ip(request),
-        changes={
-            key: [str(side) for side in value] for key, value in changes.items() if key != "updated_by"
-        },
+        changes={key: [str(side) for side in value] for key, value in changes.items() if key != "updated_by"},
     )
     await session.commit()
     return _out(item, (await _committees_by_list(session)).get(slug, []), today())

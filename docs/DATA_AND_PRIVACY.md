@@ -18,7 +18,8 @@ Privacy Policy (`/privacy`, source `app/legal/privacy.html`) must stay consisten
 | Push tokens | `mobile.push_tokens` | Removed on sign-out, when notifications are switched off, or when Expo says the device is gone. |
 | Notification log | `mobile.notifications` | Title, body, delivery counts. |
 | AI usage (no transcripts: tokens, seconds, time, success, answer language) | `mobile.ai_calls` | For cost and reliability. |
-| Daily free-limit counters (scored attempts, Chanakya messages) | `mobile.usage_daily` | Counts only, per India day. |
+| Usage counters (Chanakya tries and messages, MUN sessions, Pro feedbacks used) | `mobile.usage_counters`, `mobile.usage_unlocks` | Counts only, per India day / month / all time; which debate or MUN run a Pro feedback or session was counted for. |
+| Plans and purchases | `mobile.entitlements`, `mobile.plan_credits`, `mobile.purchases` | Plan, status and dates; pack credits; purchase history (product, amount, provider id). No card or UPI details ever reach us. Purchase records are kept after account deletion for tax law. |
 | Admin audit log | `mobile.audit_log` | Who changed what, from which IP. |
 
 **Audio is never stored.** Recordings go from the phone to Deepgram for transcription and are discarded. Live voice

@@ -5,9 +5,10 @@ match the app's built-in behaviour, so an empty table changes nothing.
 """
 
 import re
-from typing import Literal, Self
+from datetime import date
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -193,6 +194,53 @@ class AiCosts(_Group):
     daily_budget_usd: float = Field(10.0, ge=0, le=10_000, description="Dashboard warns above this")
 
 
+class PlanSettings(_Group):
+    """Plans, limits and prices (founder C6). Read on every check, so a change applies at once."""
+
+    launch_offer_ends: date | None = Field(
+        date(2027, 3, 31),
+        description="Last day of the launch offer (YYYY-MM-DD, India time). Empty ends the offer now.",
+    )
+    free_daily_chanakya_tries: int = Field(
+        3, ge=0, le=50, description="A try = one scored recording or translation."
+    )
+    fair_use_daily_tries: int = Field(30, ge=1, le=500, description="Quiet daily cap on “unlimited” plans.")
+    daily_chat_messages: int = Field(
+        20, ge=1, le=500, description="Chanakya chat messages a day on the free plan."
+    )
+    unlimited_daily_chat_messages: int = Field(
+        100, ge=1, le=1000, description="Chat messages a day on Unlimited."
+    )
+    free_model_speech_per_day: int = Field(1, ge=0, le=20)
+    free_pro_feedbacks: int = Field(
+        5, ge=0, le=100, description="Free full judge reports during the launch offer."
+    )
+    mun_sessions_per_month: int = Field(
+        10, ge=1, le=100, description="Single Player sessions on the MUN Plan."
+    )
+    trial_days: int = Field(
+        7, ge=0, le=31, description="Free trial on each subscription. 0 turns trials off."
+    )
+    price_chanakya_monthly: int = Field(250, ge=1, le=100_000, description="₹ a month, GST included.")
+    price_mun_monthly: int = Field(250, ge=1, le=100_000, description="₹ a month, GST included.")
+    price_mun_3_pack: int = Field(149, ge=1, le=100_000, description="₹, GST included.")
+    price_pro_feedback_5_pack: int = Field(99, ge=1, le=100_000, description="₹, GST included.")
+    group_mun_enabled: bool = Field(False, description="Group MUN, when it launches (MUN Plan only).")
+
+    @field_validator("launch_offer_ends", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: Any) -> Any:
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.fair_use_daily_tries < self.free_daily_chanakya_tries:
+            raise ValueError("The fair-use cap can’t be lower than the free daily tries.")
+        if self.unlimited_daily_chat_messages < self.daily_chat_messages:
+            raise ValueError("Unlimited chat can’t be lower than the free chat limit.")
+        return self
+
+
 SETTINGS: dict[str, type[_Group]] = {
     "speech": SpeechSettings,
     "pois": PoiSettings,
@@ -201,6 +249,7 @@ SETTINGS: dict[str, type[_Group]] = {
     "features": Features,
     "app_versions": AppVersions,
     "ai_costs": AiCosts,
+    "plans": PlanSettings,
 }
 
 LABELS: dict[str, str] = {
@@ -211,4 +260,5 @@ LABELS: dict[str, str] = {
     "features": "Feature switches",
     "app_versions": "App versions",
     "ai_costs": "AI cost estimates",
+    "plans": "Plans, limits & prices",
 }

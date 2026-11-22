@@ -119,9 +119,7 @@ async def _out(session: DbSession, committees: list[Committee]) -> list[Committe
         .where(CommitteeSeat.committee_id.in_(ids))
         .group_by(CommitteeSeat.committee_id),
     )
-    list_sizes = {
-        item.slug: len(item.members) for item in await session.scalars(select(MembershipList))
-    }
+    list_sizes = {item.slug: len(item.members) for item in await session.scalars(select(MembershipList))}
     return [
         CommitteeOut.model_validate(
             {

@@ -20,6 +20,7 @@ import { Settings } from './pages/Settings';
 import { Students } from './pages/Students';
 import { Ai } from './pages/Ai';
 import { Notifications } from './pages/Notifications';
+import { Plans } from './pages/Plans';
 import { SignIn } from './pages/SignIn';
 import { Topics } from './pages/Topics';
 import { ToastProvider } from './ui';
@@ -55,6 +56,7 @@ const router = createBrowserRouter(
         { path: 'live', element: <LiveDebates /> },
         { path: 'moderation', element: <Moderation /> },
         { path: 'notifications', element: <Notifications /> },
+        { path: 'plans', element: <Plans /> },
         { path: 'ai', element: <Ai /> },
         { path: 'activity', element: <Activity /> },
         { path: '*', element: <Navigate replace to="/" /> },

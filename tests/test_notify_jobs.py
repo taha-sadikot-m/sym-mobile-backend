@@ -95,8 +95,10 @@ async def test_cleanup_removes_expired_data_and_is_recorded(pair: Pair) -> None:
         )
         await session.commit()
     runs = await jobs.run_due(force_cleanup=True)
-    assert [run.name for run in runs] == ["reminders", "cleanup"] and all(run.ok for run in runs)
-    assert runs[1].details["email_codes"] >= 1
+    assert [run.name for run in runs] == ["reminders", "trial_reminders", "cleanup"] and all(
+        run.ok for run in runs
+    )
+    assert runs[-1].details["email_codes"] >= 1
     async with SessionLocal() as session:
         assert (await session.scalar(select(JobRun).where(JobRun.name == "cleanup"))) is not None
 

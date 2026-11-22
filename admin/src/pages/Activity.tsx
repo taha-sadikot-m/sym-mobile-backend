@@ -51,6 +51,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'live.cancelled': 'Cancelled a live debate',
   'report.dismissed': 'Dismissed a report',
   'report.actioned': 'Actioned a report',
+  'plan.granted': 'Granted a plan',
+  'plan.revoked': 'Ended a plan',
+  'credits.granted': 'Added pack credits',
 };
 
 /** A one-line description of what was changed, from the audit details. */

@@ -66,7 +66,16 @@ def test_unsc_2026_is_the_p5_plus_the_ten_elected_members() -> None:
     unsc = set(SEED_LISTS["unsc"]["members"])
     assert set(SEED_LISTS["p5"]["members"]) <= unsc
     assert unsc - {"CN", "FR", "RU", "GB", "US"} == {
-        "DK", "GR", "PK", "PA", "SO", "BH", "CO", "CD", "LV", "LR"
+        "DK",
+        "GR",
+        "PK",
+        "PA",
+        "SO",
+        "BH",
+        "CO",
+        "CD",
+        "LV",
+        "LR",
     }
     assert set(SEED_LISTS["brics"]["members"]) == {"BR", "RU", "IN", "CN", "ZA", "EG", "ET", "ID", "IR", "AE"}
 

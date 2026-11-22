@@ -61,6 +61,23 @@ class Settings(BaseSettings):
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
 
+    # Payments (founder C6c). Each provider switches on when its keys are set; with none, the app says
+    # "Payments coming soon" and nothing else changes. RevenueCat (Google Play, later the App Store): the
+    # exact Authorization header value set on the webhook, and optionally the secret API key (sk_...) so a
+    # purchase unlocks at once instead of waiting for the webhook.
+    revenuecat_webhook_auth: str = ""
+    revenuecat_secret_api_key: str = ""
+    # Razorpay (web and parents): API keys, the webhook secret, and the monthly plans made in its dashboard.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_plan_chanakya_monthly: str = ""
+    razorpay_plan_mun_monthly: str = ""
+    # Where Razorpay sends the payer after paying (a thank-you page); empty uses Razorpay's own page.
+    payments_return_url: str = ""
+    # The Android package, for the Play "manage subscription" link.
+    play_package_name: str = "in.symedu.mun"
+
     admin_session_hours: int = 12
     admin_max_failed_logins: int = 5
     admin_lockout_minutes: int = 15

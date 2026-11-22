@@ -11,10 +11,11 @@ import httpx
 import pytest
 from sqlalchemy import text, update
 
-from app.core.db import SessionLocal, engine
+from app.core.db import SessionLocal
 from app.main import app
 from app.models import AiCall, FeedbackReport, MunSession, Profile
 from app.models.base import utcnow
+from app.models.plans import Entitlement, Purchase
 from app.web import debates as web_debates
 from tests.test_student_auth import AdminClient, auth, signed_up_and_verified
 from tests.test_student_import import load, synthetic_csv
@@ -187,11 +188,7 @@ async def test_dashboard_numbers_leave_out_test_users(world: World, admin_client
     ]
 
     money = (await admin.get("/admin/api/dashboard/money")).json()
-    assert money["set_up"] is False and money["missing"] == [
-        "entitlements",
-        "payments",
-        "event_registrations",
-    ]
+    assert money["set_up"] is False and money["missing"] == ["event_registrations"]
     assert money["revenue_total_this_month_inr"] == 0 and money["paying_by_plan"] == {}
     # R1's 1M input tokens at $0.30; TU's 9M are left out. Two real students were active this month.
     assert money["ai"]["cost_this_month_usd"] == 0.3
@@ -266,26 +263,40 @@ async def test_csv_export(world: World, admin_client: AdminClient) -> None:
     assert activity["total"] >= 1
 
 
-async def test_money_reads_the_plan_tables_once_they_exist(world: World, admin_client: AdminClient) -> None:
+async def test_money_reads_the_plan_tables(world: World, admin_client: AdminClient) -> None:
     admin = await admin_client("super_admin")
-    async with engine.begin() as conn:
-        await conn.execute(
-            text("CREATE TABLE mobile.entitlements (user_id bigint, plan text, status text, source text)")
+    async with SessionLocal() as session:
+        session.add_all(
+            [
+                Entitlement(user_id=world["r1"], plan="chanakya", status="active", source="play"),
+                Entitlement(user_id=world["r2"], plan="mun", status="trialing", source="web"),
+                Entitlement(
+                    user_id=world["tu"], plan="chanakya", status="active", source="promo"
+                ),  # test user
+                Purchase(
+                    user_id=world["r1"],
+                    provider="play",
+                    external_id="GPA.1",
+                    product_id="sym_chanakya_monthly",
+                    status="paid",
+                    amount_paise=25000,
+                ),
+                Purchase(
+                    user_id=world["r1"],
+                    provider="play",
+                    external_id="GPA.2",
+                    product_id="sym_chanakya_monthly",
+                    status="paid",
+                    amount_paise=25000,
+                    test=True,  # sandbox: never revenue
+                ),
+            ]
         )
-        await conn.execute(
-            text(
-                "INSERT INTO mobile.entitlements VALUES (:r1, 'chanakya', 'active', 'play'), "
-                "(:r2, 'mun', 'trial', 'web'), (:tu, 'chanakya', 'active', 'promo')"
-            ),
-            world,
-        )
-    try:
-        money = (await admin.get("/admin/api/dashboard/money")).json()
-        assert money["paying_by_plan"] == {"chanakya": 1} and money["trials_running"] == 1
-        assert money["missing"] == ["payments", "event_registrations"]
-    finally:
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP TABLE mobile.entitlements"))
+        await session.commit()
+    money = (await admin.get("/admin/api/dashboard/money")).json()
+    assert money["paying_by_plan"] == {"chanakya": 1} and money["trials_running"] == 1
+    assert money["revenue_this_month_inr"]["play"] == 250 and money["revenue_total_this_month_inr"] == 250
+    assert money["missing"] == ["event_registrations"]
 
 
 async def test_dashboard_needs_a_signed_in_super_admin(admin_client: AdminClient) -> None:

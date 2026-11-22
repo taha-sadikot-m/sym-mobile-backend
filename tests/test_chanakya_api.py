@@ -14,7 +14,7 @@ from app.core import daily_limits
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.main import app
-from app.models import AiCall, UsageDaily
+from app.models import AiCall, UsageCounter
 from app.modules.chanakya import ai
 from tests.test_student_auth import PASSWORD, auth, last_code, sign_up, signed_up_and_verified
 
@@ -178,8 +178,12 @@ async def test_simultaneous_requests_never_pass_the_limit(student: Student) -> N
     results = await asyncio.gather(*(attempt() for _ in range(8)))
     assert sum(results) == 3
     async with SessionLocal() as session:
-        row = await session.scalar(select(UsageDaily).where(UsageDaily.user_id == user_id))
-    assert row is not None and row.scored_attempts == 3 and row.day == daily_limits.today()
+        row = await session.scalar(
+            select(UsageCounter).where(
+                UsageCounter.user_id == user_id, UsageCounter.counter == "chanakya_tries_day"
+            )
+        )
+    assert row is not None and row.used == 3 and row.period_start == daily_limits.today()
 
 
 # ---------- The "Before you record" card ----------
@@ -354,7 +358,7 @@ async def test_deleting_the_account_removes_usage_counters(
     deleted = await client.request("DELETE", "/v1/me", headers=headers, json={"password": PASSWORD})
     assert deleted.status_code == 204, deleted.text
     async with SessionLocal() as session:
-        assert await session.scalar(select(UsageDaily).where(UsageDaily.user_id == user_id)) is None
+        assert await session.scalar(select(UsageCounter).where(UsageCounter.user_id == user_id)) is None
 
 
 # ---------- The AI usage log records the language ----------

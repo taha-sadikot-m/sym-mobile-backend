@@ -28,9 +28,10 @@ from app.models.guides import Guide, GuideSection, ResearchPack, ResearchPackVie
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
+from app.models.plans import Entitlement, PaymentEvent, PlanCredit, Purchase, UsageCounter, UsageUnlock
 from app.models.reports import REPORT_SOURCES, FeedbackReport
 from app.models.students import ImportedStudent, InviteStatus
-from app.models.usage import AiCall, UsageDaily
+from app.models.usage import AiCall
 from app.models.words import WordMeaning
 
 __all__ = [
@@ -59,6 +60,7 @@ __all__ = [
     "DebateTopic",
     "Difficulty",
     "EmailCode",
+    "Entitlement",
     "FeedbackReport",
     "Guide",
     "GuideSection",
@@ -70,7 +72,10 @@ __all__ = [
     "MembershipList",
     "MunSession",
     "Notification",
+    "PaymentEvent",
+    "PlanCredit",
     "Profile",
+    "Purchase",
     "PushToken",
     "RateLimit",
     "RefreshToken",
@@ -79,7 +84,8 @@ __all__ = [
     "ResearchPackView",
     "SeatRule",
     "SeatType",
-    "UsageDaily",
+    "UsageCounter",
+    "UsageUnlock",
     "UserReport",
     "WordMeaning",
 ]

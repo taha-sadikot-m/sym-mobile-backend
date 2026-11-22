@@ -129,6 +129,28 @@ def invite_email(
     return Email(to=to, subject=subject, text=text, html=body)
 
 
+def _plain_email(
+    *, to: str, subject: str, paragraphs: list[str], link: tuple[str, str] | None = None
+) -> Email:
+    """A short email of plain paragraphs and, optionally, one button."""
+    text = "\n\n".join(paragraphs + ([f"{link[0]}: {link[1]}"] if link else []))
+    text += "\n\nSpeak Your Mind · SYM Education"
+    button = (
+        f'<p><a href="{html.escape(link[1])}" style="display:inline-block;background:#012a6c;color:#ffffff;'
+        'padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">'
+        f"{html.escape(link[0])}</a></p>"
+        if link
+        else ""
+    )
+    body = (
+        '<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:auto;color:#0f1b33">'
+        + "".join(f"<p>{html.escape(paragraph)}</p>" for paragraph in paragraphs)
+        + button
+        + "<p>Speak Your Mind · SYM Education</p></div>"
+    )
+    return Email(to=to, subject=subject, text=text, html=body)
+
+
 def _resend_ready() -> bool:
     settings = get_settings()
     configured = bool(settings.resend_api_key and settings.resend_from_email)
@@ -180,6 +202,40 @@ async def send_many(messages: list[Email]) -> list[bool]:
                 ok = False
             results.extend([ok] * len(chunk))
     return results
+
+
+def parent_payment_email(*, to: str, student: str, plan: str, price_line: str, url: str) -> Email:
+    """Ask a parent to pay (founder C6d): the parent pays on Razorpay's page; the app switches on itself."""
+    first = student.split(" ")[0] if student else "Your child"
+    return _plain_email(
+        to=to,
+        subject=f"{first} is asking for {plan} on Speak Your Mind",
+        paragraphs=[
+            "Hello,",
+            f"{first} practises speaking, debate and Model UN on Speak Your Mind, SYM Education's app, "
+            f"and has asked you for {plan}.",
+            price_line,
+            "If you agree, pay on Razorpay's secure page (UPI, cards or net banking). The plan switches on "
+            f"in {first}'s app by itself. If you don't agree, ignore this email; nothing is charged.",
+        ],
+        link=("Review and pay", url),
+    )
+
+
+def trial_reminder_email(*, to: str, student: str, plan: str, ends_on: str, price_line: str) -> Email:
+    """Sent to the parent of an under-18 two days before a free trial ends (founder C6e)."""
+    first = student.split(" ")[0] if student else "Your child"
+    return _plain_email(
+        to=to,
+        subject=f"{first}'s free trial of {plan} ends on {ends_on}",
+        paragraphs=[
+            "Hello,",
+            f"{first}'s free trial of {plan} on Speak Your Mind ends on {ends_on}.",
+            price_line,
+            f"To stop it, cancel in the app (My Growth → Plans) or in Google Play before {ends_on}. "
+            "The plan stays on until the end of the period already paid for.",
+        ],
+    )
 
 
 async def send(message: Email) -> bool:

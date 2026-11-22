@@ -43,7 +43,13 @@ async def test_seed_sets_statuses_and_default_seats() -> None:
         # Role committees used to wait as drafts; with roles to seat they are published.
         assert drafts == set()
         assert set(result.committees_given_roles) == {
-            "crisis", "press", "icj", "icc", "aippm", "lok-sabha", "rajya-sabha"
+            "crisis",
+            "press",
+            "icj",
+            "icc",
+            "aippm",
+            "lok-sabha",
+            "rajya-sabha",
         }
         lok_sabha = await session.scalar(select(Committee).where(Committee.slug == "lok-sabha"))
         assert lok_sabha is not None and "Prime Minister" in lok_sabha.roles
@@ -53,9 +59,7 @@ async def test_seed_sets_statuses_and_default_seats() -> None:
 
         unsc = await session.scalar(select(Committee).where(Committee.slug == "unsc"))
         assert unsc is not None and unsc.seat_rule == SeatRule.LIST and unsc.membership_list == "unsc"
-        seats = await session.scalar(
-            select(func.count()).where(CommitteeSeat.committee_id == unsc.id)
-        )
+        seats = await session.scalar(select(func.count()).where(CommitteeSeat.committee_id == unsc.id))
         assert seats == 0  # the seats come from the membership list
 
         india = await session.get(Country, "in")
