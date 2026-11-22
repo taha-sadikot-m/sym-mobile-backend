@@ -20,7 +20,7 @@ async def _committee(client: httpx.AsyncClient, slug: str) -> dict:  # type: ign
 
 async def test_every_role_can_read_but_only_editors_can_change(admin_client: AdminClient) -> None:
     analyst = await admin_client("analyst")
-    assert len((await analyst.get("/admin/api/committees")).json()) == 30
+    assert len((await analyst.get("/admin/api/committees")).json()) == 43
     unsc = await _committee(analyst, "unsc")
     denied = await analyst.patch(f"/admin/api/committees/{unsc['id']}", json={"name": "x" * 10})
     assert denied.status_code == 403
@@ -50,9 +50,9 @@ async def test_committee_with_agendas_cannot_be_deleted(admin_client: AdminClien
     assert response.status_code == 409
     assert "Archive" in response.json()["detail"]
 
-    created = await editor.post("/admin/api/committees", json={"abbr": "BRICS", "name": "BRICS Summit"})
+    created = await editor.post("/admin/api/committees", json={"abbr": "IBSA", "name": "IBSA Dialogue Forum"})
     assert created.status_code == 201
-    assert created.json()["slug"] == "brics"
+    assert created.json()["slug"] == "ibsa"
     assert (await editor.delete(f"/admin/api/committees/{created.json()['id']}")).status_code == 204
 
 
@@ -65,9 +65,19 @@ async def test_seats_are_validated(admin_client: AdminClient) -> None:
     too_few = await editor.put(url, json={"seat_rule": "selected", "country_codes": ["IN"]})
     assert too_few.status_code == 409
     ok = await editor.put(url, json={"seat_rule": "selected", "country_codes": ["IN", "br", "ZA"]})
-    assert ok.json() == {"seat_rule": "selected", "country_codes": ["br", "in", "za"]}
+    assert ok.json() == {
+        "seat_rule": "selected",
+        "country_codes": ["br", "in", "za"],
+        "membership_list": None,
+    }
     reopened = await editor.put(url, json={"seat_rule": "all_un_members", "country_codes": ["IN"]})
-    assert reopened.json() == {"seat_rule": "all_un_members", "country_codes": []}
+    assert reopened.json() == {"seat_rule": "all_un_members", "country_codes": [], "membership_list": None}
+    no_list = await editor.put(url, json={"seat_rule": "list", "membership_list": "nope"})
+    assert no_list.status_code == 409
+    follows = await editor.put(url, json={"seat_rule": "list", "membership_list": "unhrc"})
+    assert follows.json()["membership_list"] == "unhrc" and len(follows.json()["country_codes"]) == 47
+    listed = await _committee(editor, "unhrc")
+    assert listed["seat_rule"] == "list" and listed["seat_count"] == 47
 
 
 async def test_agenda_review_flow(admin_client: AdminClient) -> None:

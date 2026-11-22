@@ -39,10 +39,11 @@ function errorMessage(data: unknown): string {
   return 'Something went wrong. Try again.';
 }
 
-/** Upload a file as multipart form data. */
-export async function upload<T>(path: string, file: File): Promise<T> {
+/** Upload a file as multipart form data, with any extra form fields. */
+export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
   const form = new FormData();
   form.append('file', file);
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
   const response = await fetch(`/admin/api${path}`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -119,7 +120,7 @@ export const ROLE_LABELS: Record<AdminRole, string> = {
 export type Status = 'draft' | 'in_review' | 'published' | 'archived';
 export type SeatType = 'country' | 'portfolio' | 'journalist' | 'court_role';
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
-export type SeatRule = 'all_un_members' | 'selected';
+export type SeatRule = 'all_un_members' | 'selected' | 'list';
 
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 
@@ -138,6 +139,8 @@ export type Committee = {
   themes: { theme: string; share_pct: number | null }[];
   status: Status;
   seat_rule: SeatRule;
+  membership_list: string | null;
+  roles: string[];
   sort_order: number;
   agenda_count: number;
   published_agenda_count: number;
@@ -164,7 +167,11 @@ export type Agenda = {
 
 export type Country = {
   code: string;
+  iso3: string | null;
   name: string;
+  aliases: string[];
+  /** Groups with a membership list (edited on the Memberships page). */
+  blocs: string[];
   region: string;
   is_un_member: boolean;
   groupings: string[];
@@ -174,7 +181,53 @@ export type Country = {
   updated_at: string;
 };
 
-export type Seats = { seat_rule: SeatRule; country_codes: string[] };
+export type Seats = { seat_rule: SeatRule; country_codes: string[]; membership_list?: string | null };
+
+export type Membership = {
+  slug: string;
+  abbr: string;
+  name: string;
+  kind: 'all' | 'un_body' | 'group';
+  members: string[];
+  member_count: number;
+  source_url: string;
+  last_checked: string;
+  needs_check: boolean;
+  changes_yearly: boolean;
+  notes: string;
+  due: boolean;
+  due_reason: string | null;
+  committees: string[];
+  updated_at: string;
+};
+
+export type MembershipPage = { items: Membership[]; due_count: number };
+
+export type MatrixRow = {
+  committee: string;
+  committee_slug: string | null;
+  seat: string;
+  country_code: string | null;
+  kind: 'country' | 'portfolio';
+  seats: number;
+};
+
+export type MatrixSummary = {
+  id: string;
+  slug: string;
+  name: string;
+  filename: string;
+  committee_count: number;
+  row_count: number;
+  seat_total: number;
+  unmatched_count: number;
+  updated_at: string;
+};
+
+export type Matrix = MatrixSummary & {
+  rows: MatrixRow[];
+  unmatched: { row: number; committee: string; seat: string; reason: string }[];
+};
 
 export type TopicCategory = 'education' | 'technology' | 'environment' | 'society' | 'politics' | 'economy';
 

@@ -107,7 +107,7 @@ async def clean_mobile_tables() -> AsyncIterator[None]:
 
 @pytest.fixture
 async def seeded() -> None:
-    """The starting content: 195 countries, 30 committees, 275 agendas, 24 topics."""
+    """The starting content: 195 countries, 16 membership lists, 43 committees, 24 topics."""
     from app.content.seeding import seed_all
     from app.core.db import SessionLocal
 

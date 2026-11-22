@@ -22,7 +22,8 @@ async def test_catalog_has_only_published_content() -> None:
     async with _client() as client:
         catalog = (await client.get("/v1/catalog")).json()
     slugs = {committee["slug"] for committee in catalog["committees"]}
-    assert len(slugs) == 24 and "crisis" not in slugs and "unsc" in slugs
+    # 30 MyMUN committees and 13 SYM ones; role committees (crisis, press, courts, Indian) now included.
+    assert len(slugs) == 43 and {"crisis", "lok-sabha", "rajya-sabha", "unsc"} <= slugs
     async with SessionLocal() as session:
         expected = await session.scalar(
             select(func.count())
@@ -32,7 +33,7 @@ async def test_catalog_has_only_published_content() -> None:
         )
     agendas = sum(len(committee["agendas"]) for committee in catalog["committees"])
     assert agendas == expected  # in-review agendas and agendas of draft committees are hidden
-    assert 0 < agendas < 227
+    assert 0 < agendas < 275 + 43
     assert len(catalog["countries"]) == 195
     assert len(catalog["topics"]) == 24
     unsc = next(committee for committee in catalog["committees"] if committee["slug"] == "unsc")

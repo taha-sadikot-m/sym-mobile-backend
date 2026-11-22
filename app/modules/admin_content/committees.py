@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
@@ -15,6 +15,7 @@ from app.models import (
     ContentStatus,
     Country,
     Difficulty,
+    MembershipList,
     SeatRule,
     SeatType,
 )
@@ -24,6 +25,9 @@ from app.modules.admin_content.common import ContentEditor, apply_changes, confl
 router = APIRouter(
     prefix="/admin/api/committees", tags=["admin committees"], dependencies=[Depends(require_admin_header)]
 )
+
+
+Role = Annotated[str, Field(min_length=2, max_length=120)]
 
 
 class Theme(BaseModel):
@@ -42,6 +46,8 @@ class CommitteeFields(BaseModel):
     binding: str = Field("", max_length=500)
     typical_seats: int | None = Field(None, ge=1, le=500)
     themes: list[Theme] = Field(default_factory=list, max_length=20)
+    # Portfolio, press and court committees: the roles a student can take instead of a country.
+    roles: list[Role] = Field(default_factory=list, max_length=100)
     status: ContentStatus = ContentStatus.DRAFT
 
 
@@ -60,6 +66,7 @@ class CommitteePatch(BaseModel):
     binding: str | None = Field(None, max_length=500)
     typical_seats: int | None = Field(None, ge=1, le=500)
     themes: list[Theme] | None = Field(None, max_length=20)
+    roles: list[Role] | None = Field(None, max_length=100)
     status: ContentStatus | None = None
 
 
@@ -67,6 +74,7 @@ class CommitteeOut(CommitteeFields):
     id: uuid.UUID
     slug: str
     seat_rule: SeatRule
+    membership_list: str | None
     sort_order: int
     agenda_count: int
     published_agenda_count: int
@@ -77,11 +85,14 @@ class CommitteeOut(CommitteeFields):
 class SeatsIn(BaseModel):
     seat_rule: SeatRule
     country_codes: list[str] = Field(default_factory=list, max_length=250)
+    # With seat_rule "list": the membership list the seats follow (e.g. "unsc").
+    membership_list: str | None = Field(None, max_length=32)
 
 
 class SeatsOut(BaseModel):
     seat_rule: SeatRule
     country_codes: list[str]
+    membership_list: str | None = None
 
 
 class ReorderIn(BaseModel):
@@ -108,6 +119,9 @@ async def _out(session: DbSession, committees: list[Committee]) -> list[Committe
         .where(CommitteeSeat.committee_id.in_(ids))
         .group_by(CommitteeSeat.committee_id),
     )
+    list_sizes = {
+        item.slug: len(item.members) for item in await session.scalars(select(MembershipList))
+    }
     return [
         CommitteeOut.model_validate(
             {
@@ -118,7 +132,9 @@ async def _out(session: DbSession, committees: list[Committee]) -> list[Committe
                 },
                 "agenda_count": agenda_counts.get(committee.id, 0),
                 "published_agenda_count": published_counts.get(committee.id, 0),
-                "seat_count": seat_counts.get(committee.id, 0),
+                "seat_count": list_sizes.get(committee.membership_list or "", 0)
+                if committee.seat_rule == SeatRule.LIST
+                else seat_counts.get(committee.id, 0),
             }
         )
         for committee in committees
@@ -230,6 +246,13 @@ async def reorder_committees(
 @router.get("/{committee_id}/seats")
 async def get_seats(committee_id: uuid.UUID, _: CurrentAdmin, session: DbSession) -> SeatsOut:
     committee = await _get(session, committee_id)
+    if committee.seat_rule == SeatRule.LIST:
+        source = await session.get(MembershipList, committee.membership_list or "")
+        return SeatsOut(
+            seat_rule=committee.seat_rule,
+            country_codes=sorted(source.members) if source else [],
+            membership_list=committee.membership_list,
+        )
     codes = await session.scalars(
         select(CommitteeSeat.country_code)
         .where(CommitteeSeat.committee_id == committee.id)
@@ -244,7 +267,13 @@ async def set_seats(
 ) -> SeatsOut:
     committee = await _get(session, committee_id)
     codes = sorted({code.strip().lower() for code in body.country_codes if code.strip()})
-    if body.seat_rule == SeatRule.SELECTED:
+    source: MembershipList | None = None
+    if body.seat_rule == SeatRule.LIST:
+        source = await session.get(MembershipList, body.membership_list or "")
+        if source is None:
+            raise conflict("Choose which membership list the seats follow.")
+        codes = []
+    elif body.seat_rule == SeatRule.SELECTED:
         if len(codes) < 2:
             raise conflict("Seat at least two countries, or open the committee to all UN members.")
         known = set(await session.scalars(select(Country.code).where(Country.code.in_(codes))))
@@ -261,7 +290,9 @@ async def set_seats(
     previous_rule = committee.seat_rule
     await session.execute(delete(CommitteeSeat).where(CommitteeSeat.committee_id == committee.id))
     session.add_all(CommitteeSeat(committee_id=committee.id, country_code=code) for code in codes)
+    previous_list = committee.membership_list
     committee.seat_rule = body.seat_rule
+    committee.membership_list = source.slug if source else None
     audit.record(
         session,
         "committee.seats_updated",
@@ -271,8 +302,13 @@ async def set_seats(
         ip=client_ip(request),
         abbr=committee.abbr,
         seat_rule=[previous_rule, body.seat_rule],
+        membership_list=[previous_list, committee.membership_list],
         added=sorted(set(codes) - set(before)),
         removed=sorted(set(before) - set(codes)),
     )
     await session.commit()
-    return SeatsOut(seat_rule=committee.seat_rule, country_codes=codes)
+    return SeatsOut(
+        seat_rule=committee.seat_rule,
+        country_codes=sorted(source.members) if source else codes,
+        membership_list=committee.membership_list,
+    )

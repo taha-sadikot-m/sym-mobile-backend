@@ -15,7 +15,16 @@ from app.core.config import get_settings
 from app.core.db import engine
 from app.modules.admin_ai.router import router as admin_ai_router
 from app.modules.admin_auth.router import router as admin_auth_router
-from app.modules.admin_content import activity, agendas, committees, countries, imports, topics
+from app.modules.admin_content import (
+    activity,
+    agendas,
+    committees,
+    countries,
+    imports,
+    matrices,
+    memberships,
+    topics,
+)
 from app.modules.admin_content import settings as admin_settings
 from app.modules.admin_insights.router import router as admin_insights_router
 from app.modules.admin_live.router import router as admin_live_router
@@ -131,7 +140,17 @@ def create_app() -> FastAPI:
     app.include_router(legal_router)
     app.include_router(admin_auth_router)
     app.include_router(admin_system_router)
-    for module in (committees, agendas, countries, topics, admin_settings, imports, activity):
+    for module in (
+        committees,
+        agendas,
+        countries,
+        memberships,
+        matrices,
+        topics,
+        admin_settings,
+        imports,
+        activity,
+    ):
         app.include_router(module.router)
     app.include_router(admin_students_router)
     app.include_router(admin_insights_router)

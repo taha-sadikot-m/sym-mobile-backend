@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { api, type AuditEntry, type Insights, type SystemStatus } from '../api';
 import { Empty, formatDate } from '../ui';
 import { ACTION_LABELS, describe } from './Activity';
+import { useMemberships } from './Memberships';
 import { useOpenReports } from './Moderation';
 import { useStudentStats } from './Students';
 
@@ -22,6 +23,7 @@ export function Dashboard() {
   const content = data?.content;
   const students = useStudentStats();
   const openReports = useOpenReports();
+  const memberships = useMemberships();
   const insights = useQuery({ queryKey: ['insights'], queryFn: () => api<Insights>('/insights'), refetchInterval: 60_000 });
   const practice = insights.data?.practice;
   const usage = insights.data?.ai;
@@ -49,6 +51,24 @@ export function Dashboard() {
           </div>
           <Link className="btn btn-primary" to="/moderation">
             Review reports
+          </Link>
+        </div>
+      ) : null}
+
+      {memberships.data && memberships.data.due_count > 0 ? (
+        <div className="card cta">
+          <div>
+            <h2>Membership needs checking</h2>
+            <p className="muted">
+              {memberships.data.items
+                .filter((item) => item.due)
+                .map((item) => item.abbr)
+                .join(', ')}
+              : compare each list with its official page, then confirm or edit it.
+            </p>
+          </div>
+          <Link className="btn btn-primary" to="/memberships">
+            Check memberships
           </Link>
         </div>
       ) : null}
