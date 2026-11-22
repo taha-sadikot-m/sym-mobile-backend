@@ -24,6 +24,7 @@ from app.models import (
     EmailCode,
     Entitlement,
     FeedbackReport,
+    GrowthPlan,
     Guide,
     ImportedStudent,
     LiveEvent,
@@ -34,6 +35,7 @@ from app.models import (
     PushToken,
     RateLimit,
     RefreshToken,
+    ReportCard,
     ResearchPackView,
     UsageCounter,
     UsageUnlock,
@@ -366,7 +368,8 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     """Remove personal data for a student (shared with the admin console's delete action).
 
     Deleted: profile, SYM's imported record for them (founder C12), sign-in tokens and codes, MUN sessions,
-    feedback reports (My Growth), their own study guides and "My research" list, usage counters and unlocks,
+    feedback reports, plans and report-card notes (My Growth), their own study guides and "My research" list,
+    usage counters and unlocks,
     plans and pack credits, their spoken turns in live debates, their private live reports, blocks, reports
     they filed, rate-limit counters keyed by their email. Anonymised: the shared `users` row (kept because
     website history points to it), their messages in the website's debate transcripts (emptied with UPDATE —
@@ -379,6 +382,9 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     await session.execute(delete(MunSession).where(MunSession.user_id == user_id))
     await session.execute(delete(ImportedStudent).where(ImportedStudent.user_id == user_id))
     await session.execute(delete(FeedbackReport).where(FeedbackReport.user_id == user_id))
+    # My Growth: plans (their tasks go with them) and report-card notes.
+    await session.execute(delete(GrowthPlan).where(GrowthPlan.user_id == user_id))
+    await session.execute(delete(ReportCard).where(ReportCard.user_id == user_id))
     await session.execute(delete(Guide).where(Guide.owner_user_id == user_id))
     await session.execute(delete(ResearchPackView).where(ResearchPackView.user_id == user_id))
     await session.execute(delete(PushToken).where(PushToken.user_id == user_id))

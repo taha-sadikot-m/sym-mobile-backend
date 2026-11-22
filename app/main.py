@@ -38,6 +38,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.chanakya.router import router as chanakya_router
 from app.modules.debates.router import router as debates_router
+from app.modules.growth.router import router as growth_router
 from app.modules.guides.admin import router as admin_guides_router
 from app.modules.guides.router import router as guides_router
 from app.modules.health.router import router as health_router
@@ -142,6 +143,7 @@ def create_app() -> FastAPI:
     app.include_router(debates_router)
     app.include_router(chanakya_router)
     app.include_router(reports_router)
+    app.include_router(growth_router)
     app.include_router(plans_router)
     app.include_router(auth_router)
     app.include_router(invites_router)

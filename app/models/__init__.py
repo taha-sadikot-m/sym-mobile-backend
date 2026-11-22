@@ -24,6 +24,7 @@ from app.models.content import (
     SeatRule,
     SeatType,
 )
+from app.models.growth import GrowthPlan, PlanTask, ReportCard
 from app.models.guides import Guide, GuideSection, ResearchPack, ResearchPackView
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
@@ -62,6 +63,7 @@ __all__ = [
     "EmailCode",
     "Entitlement",
     "FeedbackReport",
+    "GrowthPlan",
     "Guide",
     "GuideSection",
     "ImportedStudent",
@@ -74,11 +76,13 @@ __all__ = [
     "Notification",
     "PaymentEvent",
     "PlanCredit",
+    "PlanTask",
     "Profile",
     "Purchase",
     "PushToken",
     "RateLimit",
     "RefreshToken",
+    "ReportCard",
     "ReportStatus",
     "ResearchPack",
     "ResearchPackView",
