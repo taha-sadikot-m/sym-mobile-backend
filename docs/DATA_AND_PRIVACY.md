@@ -11,6 +11,7 @@ Privacy Policy (`/privacy`, source `app/legal/privacy.html`) must stay consisten
 | Username, birth year, school, city, country, MUN experience, app status | `mobile.profiles` | All optional. School is never shown to other students. |
 | Sign-in sessions (refresh tokens, hashed) and email codes (hashed) | `mobile.refresh_tokens`, `mobile.email_codes` | Cleaned up automatically (below). |
 | MUN practice sessions (scores, report) | `mobile.mun_sessions` | Text only. |
+| Feedback reports from every section (Chanakya, Academy, MUN, debates): scores, the report, the transcript inside it | `mobile.reports` | Text only. My Growth's history and charts on every phone. |
 | Debates vs AI | `public.debate_sessions`, `debate_messages`, `debate_results`, `user_debate_stats` | Shown in the student's website history. |
 | Live debates (challenge, room events, turn transcripts, verdict, private reports) | `mobile.challenges`, `live_events`, `live_results` | Also saved to the website's debate tables as PVP. |
 | Reports and blocks | `mobile.user_reports`, `mobile.blocks` | For moderation. |
@@ -58,7 +59,7 @@ Triggered by the student (Profile → Delete account, password required) or by a
 
 - **Deletes:**
   - profile, refresh tokens, email codes, push tokens;
-  - MUN sessions and daily free-limit counters;
+  - MUN sessions, feedback reports and daily free-limit counters;
   - the student's turn transcripts in live debates and their private live reports;
   - blocks (both directions) and reports the student filed;
   - rate-limit counters keyed by their email.

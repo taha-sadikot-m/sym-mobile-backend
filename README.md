@@ -8,7 +8,7 @@ deployed on Render, sharing the Neon Postgres database with the web backend.
 | Schema | Owner | What we do |
 |---|---|---|
 | `public` | Web backend (Django migrations) | Read `organizations`, `topic_pool`. Read and write `users`, `debate_sessions`, `debate_messages`, `debate_results`, `user_debate_stats`. **Never** create, alter, drop or delete. |
-| `mobile` | This service (Alembic) | Everything mobile-only: admin accounts and audit log, content (committees, agendas, countries, topics, settings), student profiles and sign-in tokens, MUN sessions, live debates, reports and blocks, AI usage, push notifications, job runs. |
+| `mobile` | This service (Alembic) | Everything mobile-only: admin accounts and audit log, content (committees, agendas, countries, topics, settings), student profiles and sign-in tokens, MUN sessions, feedback reports, live debates, reports and blocks, AI usage, push notifications, job runs. |
 
 Rules that keep both backends safe:
 
@@ -25,6 +25,8 @@ Rules that keep both backends safe:
   username, account deletion, device registration for notifications, the website's Skill Ladder.
 - **Content** (`/v1/catalog`): committees, agendas, countries and debate topics, edited in the admin console.
 - **MUN practice** (`/v1/mun`): AI opponents, transcription, speech analysis, Points of Information, feedback.
+- **Feedback reports** (`/v1/reports`): every report from every section saved against the account, for My
+  Growth's history, skill charts and before-and-after (live debates are saved by the server when judged).
 - **Debate vs AI** (`/v1/debates`): the AI opponent and analysis; results saved to the website's tables.
 - **Live 1:1 debates** (`/v1/challenges`, `/v1/live`): invites, lobby, a server-run room clock, LiveKit voice,
   the AI judge (with a built-in judge on the server as fallback), private reports, report and block.

@@ -29,6 +29,7 @@ from app.modules.live import alerts, fallback, service
 from app.modules.live import judge as live_judge
 from app.modules.live.clock import done_at_ms
 from app.modules.me import safety
+from app.modules.reports import service as feedback_reports
 from app.web.users import users
 
 router = APIRouter(prefix="/v1", tags=["live debates"])
@@ -610,10 +611,21 @@ async def _store_result(
     )
     created = inserted.first() is not None
     _forget_room(challenge.id)
-    if created:  # first writer wins; only they save to the website tables
+    if created:  # first writer wins; only they save to the website tables and My Growth
         challenge.status = ChallengeStatus.COMPLETED
         challenge.ended_at = challenge.ended_at or utcnow()
         challenge.web_debate_id = await service.save_to_web(session, challenge, turns, judge)
+        who = await service.people(session, {challenge.challenger_id, challenge.opponent_id})
+        await feedback_reports.store_live(
+            session,
+            challenge,
+            judge=judge,
+            reports=reports,
+            sides=sides,
+            judged_by=by,
+            names={str(uid): person["name"] for uid, person in who.items()},
+            completed_at=challenge.ended_at or utcnow(),
+        )
     await session.commit()
     result = await session.get(LiveResult, challenge.id)
     assert result is not None
@@ -734,7 +746,9 @@ async def save_my_report(
         raise problem(status.HTTP_404_NOT_FOUND, "Not judged yet.", "not_found")
     me = str(student.id)
     if result.reports.get(me) is None:
-        result.reports = {**result.reports, me: body.report | {"userId": me}}
+        mine = body.report | {"userId": me}
+        result.reports = {**result.reports, me: mine}
+        await feedback_reports.attach_live_report(session, challenge.id, student.id, mine)
         await session.commit()
     return await my_result(challenge_id, student, session)
 

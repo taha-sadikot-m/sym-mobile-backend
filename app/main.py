@@ -32,6 +32,7 @@ from app.modules.legal.router import router as legal_router
 from app.modules.live.router import router as live_router
 from app.modules.me.router import router as me_router
 from app.modules.mun.router import router as mun_router
+from app.modules.reports.router import router as reports_router
 from app.web.contract import check_contract
 
 log = logging.getLogger("sym")
@@ -123,6 +124,7 @@ def create_app() -> FastAPI:
     app.include_router(mun_router)
     app.include_router(debates_router)
     app.include_router(chanakya_router)
+    app.include_router(reports_router)
     app.include_router(auth_router)
     app.include_router(health_router)
     app.include_router(jobs_router)

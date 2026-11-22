@@ -25,10 +25,12 @@ from app.models.content import (
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
 from app.models.notify import JobRun, Notification, PushToken
+from app.models.reports import REPORT_SOURCES, FeedbackReport
 from app.models.usage import AiCall, UsageDaily
 
 __all__ = [
     "MOBILE_SCHEMA",
+    "REPORT_SOURCES",
     "AccountDeletion",
     "AdminRole",
     "AdminSession",
@@ -51,6 +53,7 @@ __all__ = [
     "DebateTopic",
     "Difficulty",
     "EmailCode",
+    "FeedbackReport",
     "JobRun",
     "LiveEvent",
     "LiveResult",
