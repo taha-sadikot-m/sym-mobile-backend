@@ -78,6 +78,14 @@ class Settings(BaseSettings):
     # The Android package, for the Play "manage subscription" link.
     play_package_name: str = "in.symedu.mun"
 
+    # Google sign-in (spec 8): the OAuth client IDs whose ID tokens we accept, comma-separated. The app asks
+    # Google for a token addressed to the Web client ID, so that one must be listed. Empty switches it off.
+    google_client_ids: str = ""
+
+    @property
+    def google_audiences(self) -> list[str]:
+        return [item.strip() for item in self.google_client_ids.split(",") if item.strip()]
+
     admin_session_hours: int = 12
     admin_max_failed_logins: int = 5
     admin_lockout_minutes: int = 15

@@ -110,3 +110,39 @@ class PendingOut(BaseModel):
 class AcceptedOut(BaseModel):
     status: str = "ok"
     message: str
+
+
+class GoogleIn(BaseModel):
+    """The ID token Google gave the app."""
+
+    id_token: str = Field(min_length=20, max_length=4096)
+
+
+class GoogleOut(BaseModel):
+    """`signed_in` carries the tokens; `needs_details` carries a ticket for the "a few details" step."""
+
+    status: Literal["signed_in", "needs_details"]
+    access_token: str | None = None
+    refresh_token: str | None = None
+    token_type: str = "bearer"  # noqa: S105 - the OAuth token type, not a secret
+    expires_in: int | None = None
+    ticket: str | None = None
+    email: str
+    full_name: str
+
+
+class GoogleCompleteIn(BaseModel):
+    """A new Google student's details (no password: they sign in with Google)."""
+
+    ticket: str = Field(min_length=20, max_length=2048)
+    full_name: str = Field(min_length=2, max_length=120)
+    username: str | None = None
+    age: int | None = Field(None, ge=8, le=100)
+    institution: str = Field("", max_length=160)
+    city: str = Field("", max_length=80)
+    country: str = Field("", max_length=80)
+    mun_experience: Experience | None = None
+    comfort_language: ComfortLanguage = "en"
+    invite_token: str | None = Field(None, max_length=600)
+
+    _username = field_validator("username")(clean_username)

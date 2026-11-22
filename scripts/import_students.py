@@ -24,7 +24,7 @@ from app.students.importing import ImportRefused, ImportSummary, check_target, i
 
 async def run(path: Path, *, staging_test: bool, dry_run: bool) -> ImportSummary:
     check_target(get_settings(), staging_test=staging_test)
-    rows = read_csv(path.read_text(encoding="utf-8-sig"))
+    rows = read_csv(await asyncio.to_thread(path.read_text, encoding="utf-8-sig"))
     async with SessionLocal() as session:
         summary = await import_students(session, rows, is_test=staging_test)
         if dry_run:

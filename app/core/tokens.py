@@ -65,3 +65,38 @@ def hash_token(token: str) -> str:
 def new_code() -> str:
     """A 6-digit code for email verification and password resets."""
     return f"{secrets.randbelow(1_000_000):06d}"
+
+
+GOOGLE_TICKET_MINUTES = 30
+
+
+def make_google_ticket(settings: Settings, *, email: str, name: str, subject: str) -> str:
+    """A short-lived ticket for a new student who signed in with Google: the email Google verified, carried
+    to the "a few details" step that creates the account."""
+    now = utcnow()
+    payload = {
+        "typ": "google_signup",
+        "iss": ISSUER,
+        "email": email,
+        "name": name,
+        "gsub": subject,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=GOOGLE_TICKET_MINUTES)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def read_google_ticket(settings: Settings, ticket: str) -> dict[str, Any]:
+    try:
+        payload: dict[str, Any] = jwt.decode(
+            ticket,
+            settings.jwt_secret,
+            algorithms=[ALGORITHM],
+            issuer=ISSUER,
+            options={"require": ["email", "exp", "iat", "gsub"]},
+        )
+    except jwt.PyJWTError as error:
+        raise InvalidToken(str(error)) from error
+    if payload.get("typ") != "google_signup":
+        raise InvalidToken("not a Google sign-up ticket")
+    return payload

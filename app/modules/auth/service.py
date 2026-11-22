@@ -7,6 +7,7 @@ sign-in never stalls other requests.
 
 import asyncio
 import hmac
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import email as mail
 from app.core import tokens
 from app.core.config import Settings, get_settings
+from app.core.google import GoogleIdentity
 from app.core.passwords import check_django_password, make_django_password
 from app.models import AppStatus, CodePurpose, EmailCode, ImportedStudent, Profile, RefreshToken
 from app.models.base import utcnow
@@ -325,6 +327,110 @@ async def reset_password(
     await ensure_profile(session, user.id)
     await invites.on_email_confirmed(session, user.id)
     pair = await issue_tokens(session, settings, user.id, device=device)
+    await session.commit()
+    return pair
+
+
+def unusable_password() -> str:
+    """Django treats a hash starting with "!" as no password: nothing can sign in with it."""
+    return "!" + secrets.token_urlsafe(30)
+
+
+def has_password(user: WebUser) -> bool:
+    return not user.password.startswith("!")
+
+
+@dataclass(frozen=True)
+class GoogleResult:
+    """Either the student is signed in (`tokens`), or a new student first adds a few details (`ticket`)."""
+
+    tokens: TokenPair | None = None
+    ticket: str | None = None
+    email: str = ""
+    name: str = ""
+
+
+async def google_sign_in(
+    session: AsyncSession, settings: Settings, identity: GoogleIdentity, *, device: str | None
+) -> GoogleResult:
+    """Sign in with a Google identity (already checked). Google has verified the email, so it signs in the
+    account with that email; a new email gets a ticket for the "a few details" step instead."""
+    user = await users.by_email(session, identity.email)
+    if user is None:
+        ticket = tokens.make_google_ticket(
+            settings, email=identity.email, name=identity.name, subject=identity.subject
+        )
+        return GoogleResult(ticket=ticket, email=identity.email, name=identity.name)
+    if not user.is_email_verified and user.user_type in APP_USER_TYPES:
+        # Someone signed up with this email but never proved they own it; Google just proved this student
+        # does. That password is dropped so whoever chose it can't get in (the owner can set one later).
+        await users.set_fields(
+            session, user.id, password=unusable_password(), is_email_verified=True, is_active=True
+        )
+        await revoke_all(session, user.id)
+        refreshed = await users.by_id(session, user.id)
+        assert refreshed is not None
+        user = refreshed
+    check_allowed(user, await session.get(Profile, user.id))
+    await ensure_profile(session, user.id)
+    await invites.on_email_confirmed(session, user.id)
+    await users.record_login(session, user.id)
+    pair = await issue_tokens(session, settings, user.id, device=device)
+    await session.commit()
+    return GoogleResult(tokens=pair, email=user.email, name=user.full_name)
+
+
+async def google_complete(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    ticket: str,
+    full_name: str,
+    username: str | None,
+    birth_year: int | None,
+    institution: str,
+    city: str,
+    country: str,
+    mun_experience: str | None,
+    comfort_language: str,
+    invite: ImportedStudent | None,
+    device: str | None,
+) -> TokenPair:
+    """Create the account for a new Google student: verified (Google checked the email), no password."""
+    try:
+        claims = tokens.read_google_ticket(settings, ticket)
+    except tokens.InvalidToken as error:
+        raise AuthError(
+            "That took too long. Tap Continue with Google again.", code="ticket_expired", status=400
+        ) from error
+    email = str(claims["email"])
+    if await users.email_taken(session, email):
+        raise AuthError(
+            "An account with this email already exists. Tap Continue with Google again to sign in.",
+            code="email_taken",
+            status=409,
+        )
+    if username and await username_taken(session, username):
+        raise AuthError("That username is taken.", code="username_taken", status=409)
+    user_id = await users.create(session, email=email, full_name=full_name, password_hash=unusable_password())
+    await users.mark_verified(session, user_id)
+    profile = Profile(
+        user_id=user_id,
+        username=username,
+        birth_year=birth_year,
+        institution=institution.strip(),
+        city=city.strip(),
+        country=country.strip(),
+        mun_experience=mun_experience,
+        comfort_language=comfort_language,
+    )
+    session.add(profile)
+    if invite is not None:
+        await invites.link_sign_up(session, invite, user_id, profile)
+    await session.flush()
+    await invites.on_email_confirmed(session, user_id)
+    await users.record_login(session, user_id)
+    pair = await issue_tokens(session, settings, user_id, device=device)
     await session.commit()
     return pair
 

@@ -10,7 +10,8 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.ai.comfort import ComfortLanguage, normalise
-from app.core import ratelimit
+from app.core import google, ratelimit
+from app.core.config import get_settings
 from app.core.password_rules import problems
 from app.models import (
     AccountDeletion,
@@ -69,6 +70,8 @@ class MeOut(BaseModel):
     consent_status: str
     parent_email: str | None
     comfort_language: ComfortLanguage
+    # False for students who joined with Google: they confirm account deletion with Google instead.
+    has_password: bool = True
 
 
 class MePatch(BaseModel):
@@ -97,7 +100,10 @@ class PasswordChangeIn(BaseModel):
 
 
 class DeleteIn(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
+    """The password, or for a student without one (joined with Google) a fresh Google ID token."""
+
+    password: str | None = Field(None, min_length=1, max_length=128)
+    google_id_token: str | None = Field(None, min_length=20, max_length=4096)
 
 
 class UsernameOut(BaseModel):
@@ -123,6 +129,7 @@ def _me(student_user: users.WebUser, profile: Profile) -> MeOut:
         consent_status=consent_status(profile),
         parent_email=profile.parent_email,
         comfort_language=normalise(profile.comfort_language),
+        has_password=service.has_password(student_user),
     )
 
 
@@ -327,13 +334,32 @@ async def delete_account(body: DeleteIn, request: Request, student: CurrentStude
     made unusable; everything the app stored about the student is deleted.
     """
     await ratelimit.hit(f"delete:user:{student.id}", limit=5, per_seconds=15 * 60)
-    if not await service.password_matches(body.password, student.user.password):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail={"message": "That password isn’t right.", "code": "password_wrong"},
-        )
+    await _confirm_owner(body, student.user)
     await erase_student(session, student.id, requested_by="student")
     await session.commit()
+
+
+async def _confirm_owner(body: DeleteIn, user: users.WebUser) -> None:
+    """The password proves it is the student; without one, a Google sign-in for the same email does."""
+    if service.has_password(user) or not body.google_id_token:
+        if not body.password or not await service.password_matches(body.password, user.password):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                detail={"message": "That password isn’t right.", "code": "password_wrong"},
+            )
+        return
+    try:
+        identity = await google.verify_id_token(body.google_id_token, get_settings().google_audiences)
+    except google.GoogleTokenError as error:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={"message": "Google couldn’t confirm it’s you. Try again.", "code": "google_invalid"},
+        ) from error
+    if identity.email.strip().lower() != user.email.strip().lower():
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={"message": "Choose the Google account you joined with.", "code": "google_wrong_account"},
+        )
 
 
 async def erase_student(session: Session, user_id: int, *, requested_by: str) -> None:
