@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     email_from_name: str = "Speak Your Mind"
     # Shown on the Privacy Policy and Terms pages; leave empty to point to the SYM website instead.
     support_email: str = ""
+    # Where invite emails point (founder C12); the token is appended. The app opens these links, and the
+    # backend's own /invite/<token> page hands over to the app (so this can also be <backend>/invite/).
+    invite_link_base: str = "https://app.symedu.in/invite/"
     # Lets an outside scheduler call POST /v1/jobs/run (Authorization: Bearer <secret>); empty turns it off.
     cron_secret: str = ""
 

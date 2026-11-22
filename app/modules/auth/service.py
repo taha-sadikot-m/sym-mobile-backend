@@ -18,8 +18,9 @@ from app.core import email as mail
 from app.core import tokens
 from app.core.config import Settings, get_settings
 from app.core.passwords import check_django_password, make_django_password
-from app.models import AppStatus, CodePurpose, EmailCode, Profile, RefreshToken
+from app.models import AppStatus, CodePurpose, EmailCode, ImportedStudent, Profile, RefreshToken
 from app.models.base import utcnow
+from app.students import invites
 from app.web import users
 from app.web.users import APP_USER_TYPES, WebUser
 
@@ -204,6 +205,7 @@ async def sign_up(
     country: str,
     mun_experience: str | None = None,
     comfort_language: str = "en",
+    invite: ImportedStudent | None = None,
 ) -> WebUser:
     if await users.email_taken(session, email):
         raise AuthError(
@@ -216,18 +218,19 @@ async def sign_up(
     user_id = await users.create(
         session, email=email, full_name=full_name, password_hash=await hash_password(password)
     )
-    session.add(
-        Profile(
-            user_id=user_id,
-            username=username,
-            birth_year=birth_year,
-            institution=institution.strip(),
-            city=city.strip(),
-            country=country.strip(),
-            mun_experience=mun_experience,
-            comfort_language=comfort_language,
-        )
+    profile = Profile(
+        user_id=user_id,
+        username=username,
+        birth_year=birth_year,
+        institution=institution.strip(),
+        city=city.strip(),
+        country=country.strip(),
+        mun_experience=mun_experience,
+        comfort_language=comfort_language,
     )
+    session.add(profile)
+    if invite is not None:
+        await invites.link_sign_up(session, invite, user_id, profile)
     user = await users.by_id(session, user_id)
     assert user is not None
     await send_code(session, user, CodePurpose.VERIFY_EMAIL)
@@ -275,6 +278,7 @@ async def verify_email(
     assert user is not None
     check_allowed(user, await session.get(Profile, user.id))
     await ensure_profile(session, user.id)
+    await invites.on_email_confirmed(session, user.id)
     await users.record_login(session, user.id)
     pair = await issue_tokens(session, settings, user.id, device=device)
     await session.commit()
@@ -319,6 +323,7 @@ async def reset_password(
     assert refreshed is not None
     check_allowed(refreshed, await session.get(Profile, user.id))
     await ensure_profile(session, user.id)
+    await invites.on_email_confirmed(session, user.id)
     pair = await issue_tokens(session, settings, user.id, device=device)
     await session.commit()
     return pair

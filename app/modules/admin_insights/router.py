@@ -1,4 +1,6 @@
-"""Practice and AI usage numbers for the admin dashboard. Totals only — no per-student profiling."""
+"""Practice and AI usage numbers for the admin dashboard. Totals only — no per-student profiling.
+
+Test users are left out (app.core.real_users)."""
 
 from datetime import timedelta
 
@@ -7,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import Integer, case, cast, func, select
 
 from app.content.settings import AiCosts
+from app.core.real_users import real_user
 from app.models import AppSetting
 from app.models.base import utcnow
 from app.models.mun import MunSession
@@ -64,7 +67,7 @@ async def _cost(session: DbSession, since: object, rates: AiCosts) -> float:
                 func.coalesce(func.sum(AiCall.input_tokens), 0),
                 func.coalesce(func.sum(AiCall.output_tokens), 0),
                 func.coalesce(func.sum(AiCall.audio_seconds), 0.0),
-            ).where(AiCall.created_at >= since)
+            ).where(AiCall.created_at >= since, real_user(AiCall.user_id))
         )
     ).one()
     tokens_in, tokens_out, seconds = row
@@ -92,12 +95,13 @@ async def insights(_: CurrentAdmin, session: DbSession) -> Insights:
                 func.count(func.distinct(MunSession.user_id)).filter(MunSession.completed_at >= week_ago),
                 func.avg(MunSession.overall_score),
                 func.sum(cast(MunSession.ai_feedback, Integer)),
-            )
+            ).where(real_user(MunSession.user_id))
         )
     ).one()
     total, week, students, average, ai_scored = totals
     top = await session.execute(
         select(MunSession.committee, func.count().label("n"), func.avg(MunSession.overall_score))
+        .where(real_user(MunSession.user_id))
         .group_by(MunSession.committee)
         .order_by(func.count().desc())
         .limit(5)
@@ -109,21 +113,23 @@ async def insights(_: CurrentAdmin, session: DbSession) -> Insights:
             func.sum(case((AiCall.ok.is_(False), 1), else_=0)),
             func.avg(AiCall.latency_ms),
         )
-        .where(AiCall.created_at >= week_ago)
+        .where(AiCall.created_at >= week_ago, real_user(AiCall.user_id))
         .group_by(AiCall.feature)
         .order_by(func.count().desc())
     )
     today = (
         await session.execute(
             select(func.count(), func.sum(case((AiCall.ok.is_(False), 1), else_=0))).where(
-                AiCall.created_at >= day_ago
+                AiCall.created_at >= day_ago, real_user(AiCall.user_id)
             )
         )
     ).one()
     cost_today = await _cost(session, day_ago, rates)
     debates_week = await session.scalar(
         select(func.count()).where(
-            debate_sessions.c.metadata["source"].astext == "mobile", debate_sessions.c.created_at >= week_ago
+            debate_sessions.c.metadata["source"].astext == "mobile",
+            debate_sessions.c.created_at >= week_ago,
+            real_user(debate_sessions.c.creator_id),
         )
     )
     return Insights(

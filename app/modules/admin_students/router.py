@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Row, Select, func, or_, select
 
 from app.core import audit
+from app.core.real_users import real_user
 from app.models import AdminRole, AdminUser, AppStatus, CodePurpose, Profile, RefreshToken
 from app.models.base import utcnow
 from app.modules.admin_auth.deps import CurrentAdmin, DbSession, client_ip, require_admin_header, require_role
@@ -40,6 +41,11 @@ class StudentOut(BaseModel):
     joined_at: datetime
     last_seen_at: datetime | None
     active_sessions: int = 0
+    is_test: bool = False
+
+
+class TestFlagIn(BaseModel):
+    is_test: bool
 
 
 class SuspendIn(BaseModel):
@@ -69,6 +75,7 @@ def _select() -> Select[Any]:
         Profile.suspended_reason,
         users.c.created_at,
         Profile.last_seen_at,
+        Profile.is_test,
     ).join(users, users.c.id == Profile.user_id)
 
 
@@ -91,6 +98,7 @@ def _out(row: Row[Any], sessions: int = 0) -> StudentOut:
         joined_at=data["created_at"],
         last_seen_at=data["last_seen_at"],
         active_sessions=sessions,
+        is_test=data["is_test"],
     )
 
 
@@ -117,6 +125,7 @@ async def list_students(
     app_status: AppStatus | None = None,
     verified: bool | None = None,
     sort: Literal["newest", "last_seen", "name"] = "newest",
+    test_users: Literal["hide", "show", "only"] = "hide",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PageOut[StudentOut]:
@@ -135,6 +144,8 @@ async def list_students(
         stmt = stmt.where(Profile.app_status == app_status)
     if verified is not None:
         stmt = stmt.where(users.c.is_email_verified.is_(verified))
+    if test_users != "show":
+        stmt = stmt.where(Profile.is_test.is_(test_users == "only"))
     order = {
         "newest": users.c.created_at.desc(),
         "last_seen": Profile.last_seen_at.desc().nulls_last(),
@@ -148,19 +159,41 @@ async def list_students(
 @router.get("/stats")
 async def student_stats(_: CurrentAdmin, session: DbSession) -> StudentStats:
     week_ago = utcnow() - timedelta(days=7)
-    joined = select(func.count()).select_from(Profile).join(users, users.c.id == Profile.user_id)
+    real = real_user(Profile.user_id)  # test users never count
+    joined = select(func.count()).select_from(Profile).join(users, users.c.id == Profile.user_id).where(real)
+    profiles = select(func.count()).select_from(Profile).where(real)
     return StudentStats(
         total=await session.scalar(joined) or 0,
         new_this_week=await session.scalar(joined.where(users.c.created_at >= week_ago)) or 0,
-        active_this_week=await session.scalar(select(func.count()).where(Profile.last_seen_at >= week_ago))
-        or 0,
-        suspended=await session.scalar(select(func.count()).where(Profile.app_status == AppStatus.SUSPENDED))
-        or 0,
+        active_this_week=await session.scalar(profiles.where(Profile.last_seen_at >= week_ago)) or 0,
+        suspended=await session.scalar(profiles.where(Profile.app_status == AppStatus.SUSPENDED)) or 0,
     )
 
 
 @router.get("/{user_id}")
 async def get_student(user_id: int, _: Moderator, session: DbSession) -> StudentOut:
+    return await _get(session, user_id)
+
+
+@router.post("/{user_id}/test-flag")
+async def set_test_flag(
+    user_id: int, body: TestFlagIn, admin: SuperAdmin, request: Request, session: DbSession
+) -> StudentOut:
+    """Mark a test account (e.g. the team's own): it then drops out of every count and leaderboard."""
+    profile = await session.get(Profile, user_id)
+    if profile is None:
+        raise not_found("Student")
+    profile.is_test = body.is_test
+    audit.record(
+        session,
+        "student.test_flag",
+        admin_id=admin.id,
+        target_type="student",
+        target_id=str(user_id),
+        ip=client_ip(request),
+        is_test=body.is_test,
+    )
+    await session.commit()
     return await _get(session, user_id)
 
 

@@ -18,6 +18,7 @@ from app.modules.auth.schemas import (
     TokensOut,
     birth_year_from_age,
 )
+from app.students import invites
 
 router = APIRouter(prefix="/v1/auth", tags=["student auth"])
 
@@ -42,6 +43,12 @@ def _tokens(pair: service.TokenPair) -> TokensOut:
 async def sign_up(body: SignUpIn, request: Request, session: Session) -> PendingOut:
     """Create an account (shared with the website); the student then enters the code emailed to them."""
     await ratelimit.hit(f"sign-up:ip:{ip_of(request)}", limit=10, per_seconds=HOUR)
+    invite = None
+    if body.invite_token:
+        try:
+            invite = await invites.student_for_token(session, body.invite_token, lock=True)
+        except invites.InviteError as error:
+            raise HTTPException(error.status, detail={"message": str(error), "code": error.code}) from error
     user = await _run(
         lambda: service.sign_up(
             session,
@@ -55,6 +62,7 @@ async def sign_up(body: SignUpIn, request: Request, session: Session) -> Pending
             country=body.country,
             mun_experience=body.mun_experience,
             comfort_language=body.comfort_language,
+            invite=invite,
         )
     )
     return PendingOut(email=user.email)

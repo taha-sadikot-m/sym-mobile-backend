@@ -17,6 +17,8 @@ from app.modules.admin_ai.router import router as admin_ai_router
 from app.modules.admin_auth.router import router as admin_auth_router
 from app.modules.admin_content import activity, agendas, committees, countries, imports, topics
 from app.modules.admin_content import settings as admin_settings
+from app.modules.admin_dashboard import invites as admin_invites
+from app.modules.admin_dashboard.router import router as admin_dashboard_router
 from app.modules.admin_insights.router import router as admin_insights_router
 from app.modules.admin_live.router import router as admin_live_router
 from app.modules.admin_notify.router import router as admin_notify_router
@@ -27,6 +29,7 @@ from app.modules.catalog.router import router as catalog_router
 from app.modules.chanakya.router import router as chanakya_router
 from app.modules.debates.router import router as debates_router
 from app.modules.health.router import router as health_router
+from app.modules.invites.router import router as invites_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.legal.router import router as legal_router
 from app.modules.live.router import router as live_router
@@ -126,6 +129,7 @@ def create_app() -> FastAPI:
     app.include_router(chanakya_router)
     app.include_router(reports_router)
     app.include_router(auth_router)
+    app.include_router(invites_router)
     app.include_router(health_router)
     app.include_router(jobs_router)
     app.include_router(legal_router)
@@ -138,6 +142,8 @@ def create_app() -> FastAPI:
     app.include_router(admin_live_router)
     app.include_router(admin_ai_router)
     app.include_router(admin_notify_router)
+    app.include_router(admin_dashboard_router)
+    app.include_router(admin_invites.router)
 
     if settings.cors_origins:
         # Only the Expo web preview needs this; the phone app isn't a browser.

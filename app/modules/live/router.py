@@ -106,6 +106,8 @@ async def search_users(
             Profile.app_status == AppStatus.ACTIVE,
             users.c.id.not_in(blocked),
             Profile.birth_year.between(oldest, youngest),
+            # Test users only ever meet test users (founder C12).
+            Profile.is_test.is_(student.profile.is_test),
             or_(func.lower(Profile.username).startswith(needle), users.c.full_name.ilike(f"%{needle}%")),
         )
         .order_by(func.lower(Profile.username) == needle, users.c.full_name)
