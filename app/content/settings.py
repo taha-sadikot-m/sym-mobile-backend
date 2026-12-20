@@ -194,15 +194,28 @@ class AiCosts(_Group):
     daily_budget_usd: float = Field(10.0, ge=0, le=10_000, description="Dashboard warns above this")
 
 
+# Plan settings the founder retired. A saved "plans" row may still hold them, so they're dropped on reading.
+RETIRED_PLAN_SETTINGS = frozenset({"free_daily_chanakya_tries", "free_pro_feedbacks"})
+
+
 class PlanSettings(_Group):
-    """Plans, limits and prices (founder C6). Read on every check, so a change applies at once."""
+    """Plans, limits and prices (founder C6, free limits from v3.2 part 7). Read on every check, so a change
+    applies at once."""
 
     launch_offer_ends: date | None = Field(
-        date(2027, 3, 31),
-        description="Last day of the launch offer (YYYY-MM-DD, India time). Empty ends the offer now.",
+        None,
+        description=(
+            "Last day of a launch offer (YYYY-MM-DD, India time): until then Single Player MUN is free "
+            "without counting. Empty: no offer, the free limits below apply."
+        ),
     )
-    free_daily_chanakya_tries: int = Field(
-        3, ge=0, le=50, description="A try = one scored recording or translation."
+    free_weekly_chanakya_sessions: int = Field(
+        5,
+        ge=0,
+        le=100,
+        description=(
+            "A session = one scored recording or translation. Starts again every Monday 00:00 India time."
+        ),
     )
     fair_use_daily_tries: int = Field(30, ge=1, le=500, description="Quiet daily cap on “unlimited” plans.")
     daily_chat_messages: int = Field(
@@ -212,8 +225,15 @@ class PlanSettings(_Group):
         100, ge=1, le=1000, description="Chat messages a day on Unlimited."
     )
     free_model_speech_per_day: int = Field(1, ge=0, le=20)
-    free_pro_feedbacks: int = Field(
-        5, ge=0, le=100, description="Free full judge reports during the launch offer."
+    free_daily_judge_reports: int = Field(
+        3,
+        ge=0,
+        le=50,
+        description="Full judge reports a day (1 vs 1 and against the AI), counted once per debate.",
+    )
+    free_ai_debates: int = Field(5, ge=0, le=100, description="Debates against the AI, free for life.")
+    free_mun_single_sessions: int = Field(
+        5, ge=0, le=100, description="Single Player MUN sessions, free for life."
     )
     mun_sessions_per_month: int = Field(
         10, ge=1, le=100, description="Single Player sessions on the MUN Plan."
@@ -227,6 +247,13 @@ class PlanSettings(_Group):
     price_pro_feedback_5_pack: int = Field(99, ge=1, le=100_000, description="₹, GST included.")
     group_mun_enabled: bool = Field(False, description="Group MUN, when it launches (MUN Plan only).")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key not in RETIRED_PLAN_SETTINGS}
+        return value
+
     @field_validator("launch_offer_ends", mode="before")
     @classmethod
     def _blank_is_none(cls, value: Any) -> Any:
@@ -234,11 +261,27 @@ class PlanSettings(_Group):
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
-        if self.fair_use_daily_tries < self.free_daily_chanakya_tries:
-            raise ValueError("The fair-use cap can’t be lower than the free daily tries.")
         if self.unlimited_daily_chat_messages < self.daily_chat_messages:
             raise ValueError("Unlimited chat can’t be lower than the free chat limit.")
         return self
+
+
+class EmailSettings(_Group):
+    """Feedback emails (v3.2 part 6), sent by the scheduled job a few minutes after each scored session."""
+
+    feedback_emails: bool = Field(
+        True,
+        description=(
+            "Email each scored session's feedback to students with a verified email who haven't "
+            "switched it off."
+        ),
+    )
+    feedback_emails_per_day: int = Field(
+        10, ge=1, le=100, description="At most this many feedback emails to one student a day."
+    )
+    parent_summaries: bool = Field(
+        True, description="Monday's weekly summary to under-18s' parents who asked for it."
+    )
 
 
 SETTINGS: dict[str, type[_Group]] = {
@@ -250,6 +293,7 @@ SETTINGS: dict[str, type[_Group]] = {
     "app_versions": AppVersions,
     "ai_costs": AiCosts,
     "plans": PlanSettings,
+    "emails": EmailSettings,
 }
 
 LABELS: dict[str, str] = {
@@ -261,4 +305,5 @@ LABELS: dict[str, str] = {
     "app_versions": "App versions",
     "ai_costs": "AI cost estimates",
     "plans": "Plans, limits & prices",
+    "emails": "Feedback emails",
 }

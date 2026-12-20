@@ -17,8 +17,9 @@ Privacy Policy (`/privacy`, source `app/legal/privacy.html`) must stay consisten
 | Reports and blocks | `mobile.user_reports`, `mobile.blocks` | For moderation. |
 | Push tokens | `mobile.push_tokens` | Removed on sign-out, when notifications are switched off, or when Expo says the device is gone. |
 | Notification log | `mobile.notifications` | Title, body, delivery counts. |
+| Feedback email log and email preferences | `mobile.sent_emails`, `mobile.profiles` (`email_reports`, `parent_summary`) | Which report or week was emailed, skipped (and why) or failed; no email content. "Email me my feedback reports" (on by default, verified accounts only) and whether the parent asked for the weekly summary (off until they follow the link we email them). |
 | AI usage (no transcripts: tokens, seconds, time, success, answer language) | `mobile.ai_calls` | For cost and reliability. |
-| Usage counters (Chanakya tries and messages, MUN sessions, Pro feedbacks used) | `mobile.usage_counters`, `mobile.usage_unlocks` | Counts only, per India day / month / all time; which debate or MUN run a Pro feedback or session was counted for. |
+| Usage counters (Chanakya sessions and messages, judge reports, debates against the AI, MUN sessions) | `mobile.usage_counters`, `mobile.usage_unlocks` | Counts only, per India day / week (from Monday) / month / all time; which debate or MUN run a Pro feedback or session was counted for. |
 | Plans and purchases | `mobile.entitlements`, `mobile.plan_credits`, `mobile.purchases` | Plan, status and dates; pack credits; purchase history (product, amount, provider id). No card or UPI details ever reach us. Purchase records are kept after account deletion for tax law. |
 | Admin audit log | `mobile.audit_log` | Who changed what, from which IP. |
 
@@ -34,7 +35,7 @@ goes through LiveKit in real time without recording.
 | LiveKit | Live debate voice | Real-time audio |
 | Neon | Database | Everything above |
 | Render | Hosting | Everything in transit |
-| Resend | Email codes | Email address, name |
+| Resend | Email codes, feedback reports by email, parents' weekly summary | Email address, name; a report's score, feedback lines and topic; a week's session count and scores |
 | Expo | Push delivery | Push token, notification text |
 
 ## Retention
@@ -48,8 +49,10 @@ The clean-up job (`app/jobs.py`, daily) enforces:
 | Rate-limit counters | 2 days |
 | Admin sessions | 30 days after expiry or revocation |
 | Notification log | 90 days |
+| Feedback email log | 90 days |
 | AI usage log | 400 days |
 | Daily free-limit counters | 30 days |
+| Weekly free-limit counters | 60 days |
 | Unanswered challenges | marked expired after 48 hours |
 | Accounts and practice history | until the student deletes the account |
 
@@ -60,7 +63,7 @@ Triggered by the student (Profile → Delete account, password required) or by a
 
 - **Deletes:**
   - profile, refresh tokens, email codes, push tokens;
-  - MUN sessions, feedback reports and daily free-limit counters;
+  - MUN sessions, feedback reports, the feedback email log and free-limit counters;
   - the student's turn transcripts in live debates and their private live reports;
   - blocks (both directions) and reports the student filed;
   - rate-limit counters keyed by their email.

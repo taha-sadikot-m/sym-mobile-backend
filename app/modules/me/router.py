@@ -37,6 +37,7 @@ from app.models import (
     RefreshToken,
     ReportCard,
     ResearchPackView,
+    SentEmail,
     UsageCounter,
     UsageUnlock,
     UserReport,
@@ -74,6 +75,10 @@ class MeOut(BaseModel):
     comfort_language: ComfortLanguage
     # False for students who joined with Google: they confirm account deletion with Google instead.
     has_password: bool = True
+    # "Email me my feedback reports" (v3.2 part 6); emails go out only once the email is verified.
+    email_reports: bool = True
+    # The parent asked for the weekly summary (they switch it on and off themselves, by email links).
+    parent_summary: bool = False
 
 
 class MePatch(BaseModel):
@@ -85,6 +90,7 @@ class MePatch(BaseModel):
     country: str | None = Field(None, max_length=80)
     mun_experience: Experience | None = None
     comfort_language: ComfortLanguage | None = None
+    email_reports: bool | None = None
 
     _username = field_validator("username")(clean_username)
 
@@ -132,6 +138,8 @@ def _me(student_user: users.WebUser, profile: Profile) -> MeOut:
         parent_email=profile.parent_email,
         comfort_language=normalise(profile.comfort_language),
         has_password=service.has_password(student_user),
+        email_reports=profile.email_reports,
+        parent_summary=profile.parent_summary,
     )
 
 
@@ -164,6 +172,8 @@ async def request_consent(body: ConsentIn, student: CurrentStudent, session: Ses
                 "code": "invalid_input",
             },
         )
+    if (student.profile.parent_email or "").strip().lower() != parent:
+        student.profile.parent_summary = False  # a new parent asks for the summary themselves
     student.profile.parent_email = parent
     if student.profile.consent_status != ConsentStatus.GRANTED:
         student.profile.consent_status = ConsentStatus.PENDING
@@ -288,6 +298,8 @@ async def update_me(body: MePatch, student: CurrentStudent, session: Session) ->
         profile.mun_experience = values["mun_experience"]
     if values.get("comfort_language"):
         profile.comfort_language = values["comfort_language"]
+    if values.get("email_reports") is not None:
+        profile.email_reports = values["email_reports"]
     if values.get("full_name"):
         # The name lives on the shared account, so it changes on the website too.
         await users.set_fields(session, student.id, full_name=values["full_name"].strip())
@@ -368,8 +380,8 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     """Remove personal data for a student (shared with the admin console's delete action).
 
     Deleted: profile, SYM's imported record for them (founder C12), sign-in tokens and codes, MUN sessions,
-    feedback reports, plans and report-card notes (My Growth), their own study guides and "My research" list,
-    usage counters and unlocks,
+    feedback reports and the log of feedback emails, plans and report-card notes (My Growth), their own study
+    guides and "My research" list, usage counters and unlocks,
     plans and pack credits, their spoken turns in live debates, their private live reports, blocks, reports
     they filed, rate-limit counters keyed by their email. Anonymised: the shared `users` row (kept because
     website history points to it), their messages in the website's debate transcripts (emptied with UPDATE —
@@ -388,6 +400,7 @@ async def erase_student(session: Session, user_id: int, *, requested_by: str) ->
     await session.execute(delete(Guide).where(Guide.owner_user_id == user_id))
     await session.execute(delete(ResearchPackView).where(ResearchPackView.user_id == user_id))
     await session.execute(delete(PushToken).where(PushToken.user_id == user_id))
+    await session.execute(delete(SentEmail).where(SentEmail.user_id == user_id))
     for counted in (UsageCounter, UsageUnlock, PlanCredit, Entitlement):
         await session.execute(delete(counted).where(counted.user_id == user_id))
     await session.execute(delete(LiveEvent).where(LiveEvent.user_id == user_id, LiveEvent.kind == "turn"))

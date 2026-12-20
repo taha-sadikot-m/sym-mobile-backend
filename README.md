@@ -29,10 +29,14 @@ Rules that keep both backends safe:
   Growth's history, skill charts and before-and-after (live debates are saved by the server when judged).
 - **Debate vs AI** (`/v1/debates`): the AI opponent and analysis; results saved to the website's tables.
 - **Live 1:1 debates** (`/v1/challenges`, `/v1/live`): invites, lobby, a server-run room clock, LiveKit voice,
-  the AI judge (with a built-in judge on the server as fallback), private reports, report and block.
+  the AI judge (with a built-in judge on the server as fallback), private reports, report and block, and the
+  debate rating and leaderboards (`/v1/live/leaderboard`, computed from the stored results).
 - **Admin console** (`/admin`): dashboard, content, settings, students, live debates, moderation,
   notifications and scheduled jobs, AI guidance and usage, activity log.
-- **Scheduled jobs** (`python -m app.jobs`, every 5 minutes): debate reminders and the daily data clean-up.
+- **Scheduled jobs** (`python -m app.jobs`, every 5 minutes): debate reminders, feedback reports by email after
+  each scored session, the parents' weekly summary (Monday from 08:00 India time) and the daily data clean-up.
+- **Email links** (`/email/unsubscribe`, `/email/parent-summary`, `/open/...`): one-click unsubscribe, a parent
+  asking for the weekly summary, and the "Practise this again" page that opens the app on the right screen.
 - **Public pages**: `/privacy` and `/terms` (linked from the app and the store listings).
 
 All AI is optional: without Gemini/Deepgram keys (or with AI switched off in the console) the app uses its

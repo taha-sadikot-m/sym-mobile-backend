@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     resend_from_email: str = ""
     email_from_name: str = "Speak Your Mind"
+    # Sender of feedback reports and parents' weekly summaries (v3.2 part 6), e.g. feedback@symedu.in.
+    # Its domain needs SPF, DKIM and DMARC, and must be verified in Resend. Empty: RESEND_FROM_EMAIL.
+    feedback_from_email: str = ""
+    # This service's public address: unsubscribe links, the parent's weekly-summary link and the page
+    # that opens the app from an email ("Practise this again", "Open the full report").
+    public_base_url: str = "https://app.symedu.in"
+    # The web app, if there is one: that page also offers to open the same screen there. Empty: app only.
+    web_app_url: str = ""
     # Shown on the Privacy Policy and Terms pages; leave empty to point to the SYM website instead.
     support_email: str = ""
     # Where invite emails point (founder C12); the token is appended. The app opens these links, and the

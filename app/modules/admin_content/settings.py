@@ -53,10 +53,13 @@ async def _out(session: DbSession, key: str, row: AppSetting | None) -> SettingO
         if row and row.updated_by
         else None
     )
+    # The saved value read through the current model: a field added since it was saved shows with its default
+    # (so it can be edited), and a retired one is left out.
+    value = SETTINGS[key].model_validate(row.value).model_dump(mode="json") if row else defaults
     return SettingOut(
         key=key,
         label=LABELS[key],
-        value=row.value if row else defaults,
+        value=value,
         defaults=defaults,
         is_default=row is None,
         updated_at=row.updated_at if row else None,
@@ -76,8 +79,12 @@ async def update_setting(
 ) -> SettingOut:
     value = _validate(key, body.value)
     row = await session.get(AppSetting, key)
-    before = row.value if row else SETTINGS[key]().model_dump(mode="json")
-    if before != value:
+    before = (
+        SETTINGS[key].model_validate(row.value).model_dump(mode="json")
+        if row
+        else SETTINGS[key]().model_dump(mode="json")
+    )
+    if before != value or (row is not None and row.value != value):
         if row is None:
             row = AppSetting(key=key, value=value, updated_by=admin.id)
             session.add(row)

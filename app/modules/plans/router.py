@@ -59,10 +59,18 @@ class FeatureOut(BaseModel):
     limit: int | None
     used: int
     reason: str | None = Field(
-        description="Why it's refused: daily_limit, fair_use, monthly_limit, plan_required…"
+        description=(
+            "Why it's refused: daily_limit, weekly_limit, monthly_limit, lifetime_limit, fair_use, "
+            "plan_required…"
+        )
     )
     via: str | None = Field(description="What allows it: free, plan, launch_offer or pack")
-    period: str | None = Field(description="day, month or total")
+    period: str | None = Field(
+        description=(
+            "What the limit counts over: day, week (starts again Monday 00:00 India time), month or lifetime "
+            "(never starts again); null when nothing is counted"
+        )
+    )
     resets_at: datetime | None
     credits: int
     upgrade: bool = Field(description="True when a plan or pack would help (show the upgrade sheet)")
@@ -124,6 +132,9 @@ class EntitlementsOut(BaseModel):
     payments: PaymentsOut
     purchase_mode: billing.PurchaseMode = Field(
         description="self (18+), self_or_parent (13-17), parent_only (under 13 or no age: no payment screen)"
+    )
+    verified: bool = Field(
+        description="The account's email is verified. Paying needs it (v3.2): otherwise verify first"
     )
     group_mun_enabled: bool
 
@@ -204,6 +215,7 @@ async def build_entitlements(session: Session, student: Student) -> Entitlements
             play=revenuecat.configured(), web=razorpay.configured(), parent_link=razorpay.configured()
         ),
         purchase_mode=billing.purchase_mode(student.profile),
+        verified=student.user.is_email_verified,
         group_mun_enabled=snap.settings.group_mun_enabled,
     )
 
@@ -218,13 +230,14 @@ async def my_entitlements(student: CurrentStudent, session: Session) -> Entitlem
 
 USABLE: dict[str, bool] = {  # feature -> needs a ref (counted once per ref)
     "debate_pro_feedback": True,
+    "debate_ai_session": True,
     "mun_single_session": True,
     "model_speech": False,
 }
 
 
 class UseIn(BaseModel):
-    feature: Literal["debate_pro_feedback", "mun_single_session", "model_speech"]
+    feature: Literal["debate_pro_feedback", "debate_ai_session", "mun_single_session", "model_speech"]
     ref: str | None = Field(None, min_length=1, max_length=100, description="The debate id or MUN run id")
 
 
@@ -236,7 +249,8 @@ class UseOut(BaseModel):
 
 @router.post("/me/entitlements/use")
 async def use_feature(body: UseIn, student: CurrentStudent) -> UseOut:
-    """Open a debate's full judge report, start a MUN session, or play the model speech.
+    """Open a debate's full judge report, start a debate against the AI or a MUN session, or play the model
+    speech.
 
     Counted once per `ref`: reopening the same report or retrying the same session start is free. Refused with
     402 `limit_reached` (and `upgrade: true` when a plan or pack would help).
@@ -337,8 +351,19 @@ def _product(product_id: str) -> Product:
     return product
 
 
+def _verified(student: Student) -> None:
+    """Paying needs a verified account (v3.2 part 7): an unverified one is asked to verify its email first."""
+    if not student.user.is_email_verified:
+        raise _problem(
+            status.HTTP_403_FORBIDDEN,
+            "Verify your email first. Paying needs a verified account.",
+            "verify_required",
+        )
+
+
 def _self_pay_allowed(student: Student) -> None:
     """Under-13s (and unknown ages) never get a payment screen; only "Ask a parent to pay"."""
+    _verified(student)
     if billing.purchase_mode(student.profile) == "parent_only":
         raise _problem(status.HTTP_403_FORBIDDEN, "Ask a parent to pay for this.", "parent_required")
 
@@ -476,6 +501,7 @@ def _masked(address: str) -> str:
 async def parent_link(body: ParentLinkIn, student: CurrentStudent, session: Session) -> ParentLinkOut:
     """ "Ask a parent to pay" (C6d): email the parent a Razorpay page for this plan or pack. Open to every age
     (mandatory for under-13s, who never see a payment screen); the plan switches on when the parent pays."""
+    _verified(student)
     product = _product(body.product_id)
     to = str(body.parent_email or student.profile.parent_email or "")
     if not to:

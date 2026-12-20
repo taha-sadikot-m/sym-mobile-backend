@@ -1,6 +1,6 @@
 """Chanakya, the speaking coach, for the app: chat turns, the "Before you record" card, scoring a practice
 attempt (with the model speech), the bridge features (Say it in English, Translate my speech, Word help) and
-today's free allowance.
+the free allowance (5 scored sessions a week and 20 chat messages a day on the free plan).
 
 Everything answers in the student's comfort language (set on the profile). When Gemini fails or AI is
 switched off, the endpoints return 503 `ai_unavailable` and the app uses its on-phone coach.
@@ -213,7 +213,9 @@ class ScoreOut(BaseModel):
     best_line: str | None
     better_version: BetterVersionOut | None
     grammar: list[GrammarOut]
-    remaining: int = Field(description="Scored attempts left today")
+    remaining: int = Field(
+        description="Scored sessions left in the free allowance (this week on the free plan)"
+    )
     model_speech: ModelSpeechOut | None = Field(
         None, description="The speech done well (founder C3); null when it couldn't be written"
     )
@@ -240,7 +242,8 @@ def _measures(metrics: MetricsIn) -> str:
 
 @router.post("/score")
 async def score_attempt(body: ScoreIn, student: CurrentStudent) -> ScoreOut:
-    """The AI part of a practice score. Counts as one of today's 3 scored attempts (given back on 503)."""
+    """The AI part of a practice score. Counts as one of the week's free scored sessions (given back on
+    503)."""
     if len(body.transcript.split()) < MIN_WORDS:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -332,13 +335,15 @@ class SayItIn(BaseModel):
 class SayItOut(BaseModel):
     simple: EnglishLineOut
     confident: EnglishLineOut
-    remaining: int = Field(description="Scored attempts left today")
+    remaining: int = Field(
+        description="Scored sessions left in the free allowance (this week on the free plan)"
+    )
 
 
 @router.post("/say-it")
 async def say_it(body: SayItIn, student: CurrentStudent) -> SayItOut:
-    """One Tamil or Hindi sentence as a Simple and a Confident English version. Counts as one of today's
-    scored attempts (given back on 503)."""
+    """One Tamil or Hindi sentence as a Simple and a Confident English version. Counts as one of the week's
+    free scored sessions (given back on 503)."""
     _nothing_said(body.text)
     language = comfort.normalise(student.profile.comfort_language)
     ticket = await daily_limits.take(student.id, "scored_attempts")
@@ -369,13 +374,15 @@ class SentenceOut(BaseModel):
 class TranslateOut(BaseModel):
     sentences: list[SentenceOut]
     english_text: str = Field(description="The English sentences as one speech")
-    remaining: int = Field(description="Scored attempts left today")
+    remaining: int = Field(
+        description="Scored sessions left in the free allowance (this week on the free plan)"
+    )
 
 
 @router.post("/translate")
 async def translate(body: TranslateIn, student: CurrentStudent) -> TranslateOut:
-    """A whole Tamil or Hindi speech in English, sentence by sentence. Counts as one of today's scored
-    attempts (given back on 503)."""
+    """A whole Tamil or Hindi speech in English, sentence by sentence. Counts as one of the week's free scored
+    sessions (given back on 503)."""
     _nothing_said(body.text)
     language = comfort.normalise(student.profile.comfort_language)
     ticket = await daily_limits.take(student.id, "scored_attempts")
@@ -447,6 +454,9 @@ class AllowanceOut(BaseModel):
     used: int
     limit: int
     remaining: int
+    period: str | None = Field(
+        None, description="day or week (free scored sessions start again Monday 00:00 India time)"
+    )
 
 
 class UsageOut(BaseModel):
@@ -463,7 +473,9 @@ async def usage_today(student: CurrentStudent) -> UsageOut:
     def allowance(kind: daily_limits.Kind) -> AllowanceOut:
         status_ = statuses[kind]
         limit = status_.limit or 0
-        return AllowanceOut(used=status_.used, limit=limit, remaining=max(0, limit - status_.used))
+        return AllowanceOut(
+            used=status_.used, limit=limit, remaining=max(0, limit - status_.used), period=status_.period
+        )
 
     return UsageOut(
         day=daily_limits.today().isoformat(),

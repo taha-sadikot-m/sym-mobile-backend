@@ -52,6 +52,12 @@ class Profile(Timestamped, Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Staging test users (founder C12): left out of every count, leaderboard and report (app.core.real_users).
     is_test: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # "Email me my feedback reports" (v3.2 part 6): each scored session's report by email, once the email is
+    # verified. On unless the student switches it off (Settings, or the unsubscribe link in any report email).
+    email_reports: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # The parent asked for a weekly summary (the link in the consent email, or one the student sent them).
+    # Cleared when the parent's email changes or they unsubscribe.
+    parent_summary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class RefreshToken(Base):

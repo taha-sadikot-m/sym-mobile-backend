@@ -24,6 +24,8 @@ envVarGroups:
         sync: false
       - key: RESEND_FROM_EMAIL
         sync: false
+      - key: FEEDBACK_FROM_EMAIL
+        sync: false # optional: feedback@symedu.in once its DNS is set up (D4)
       - key: GEMINI_API_KEY
         sync: false
       - key: DEEPGRAM_API_KEY

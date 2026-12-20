@@ -1,8 +1,9 @@
-"""Chanakya's daily allowance (spec 8), kept for the endpoints that already use it.
+"""Chanakya's allowance (spec 8), kept for the endpoints that already use it (the name is older than v3.2).
 
 The counting itself lives in app.plans.entitlements (one system for every limit, founder C6b): scored attempts
-are the `chanakya_try` feature (3 free a day, a fair-use cap on Chanakya Unlimited) and chat messages
-`chanakya_chat`. The Academy and Resources are unlimited and never come here.
+are the `chanakya_try` feature (5 free a week from Monday 00:00 India time, a daily fair-use cap on Chanakya
+Unlimited) and chat messages `chanakya_chat` (a day). The Academy and Resources are unlimited and never come
+here.
 """
 
 from typing import Literal
@@ -22,7 +23,8 @@ __all__ = ["FEATURE", "Kind", "Ticket", "allowance", "give_back", "take", "today
 
 
 async def take(user_id: int, kind: Kind) -> Ticket:
-    """Count one use for today; raise 429 `daily_limit` (counting nothing) once the limit is reached."""
+    """Count one use; raise 429 `daily_limit` once the limit is reached (counting nothing; `reason` says
+    which limit it was)."""
     return await entitlements.use(user_id, FEATURE[kind])
 
 

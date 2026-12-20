@@ -35,12 +35,17 @@ SOURCES = ("play", "apple", "web", "school", "promo")
 # active: paid or granted · trialing: in the free trial · cancelled: won't renew, still on until renews_at ·
 # expired: over (or revoked)
 ENTITLEMENT_STATUSES = ("active", "trialing", "cancelled", "expired")
+# The suffix is the period: _day, _week (from Monday), _month, _lifetime. Retired names stay in the table
+# until the clean-up removes them (chanakya_tries_day is still the fair-use counter on Chanakya Unlimited).
 COUNTERS = (
     "chanakya_tries_day",
+    "chanakya_tries_week",
     "chanakya_chat_day",
     "model_speech_day",
     "mun_sessions_month",
-    "debate_pro_feedback_total",
+    "mun_single_lifetime",
+    "debate_pro_feedback_day",
+    "debate_ai_lifetime",
 )
 CREDIT_KINDS = ("mun_session", "pro_feedback")
 

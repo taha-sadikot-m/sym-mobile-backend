@@ -1,10 +1,11 @@
-"""Push notifications (Expo push tokens and a log of what was sent) and scheduled job runs."""
+"""Push notifications (Expo push tokens and a log of what was sent), scheduled job runs, and the log of
+feedback emails (one row per report or weekly summary, so each goes out once)."""
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -52,3 +53,23 @@ class JobRun(Base):
     ok: Mapped[bool] = mapped_column(Boolean, default=False)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SentEmail(Base):
+    """A feedback email the scheduled job handled (v3.2 part 6): sent, skipped (and why) or failed. The
+    unique key makes each report's email, and each week's parent summary, go out at most once. Kept 90
+    days."""
+
+    __tablename__ = "sent_emails"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "ref"),
+        Index("ix_sent_emails_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    kind: Mapped[str] = mapped_column(String(24))  # feedback_report / parent_summary
+    ref: Mapped[str] = mapped_column(String(100))  # the report id, or the summary's week (its Monday)
+    status: Mapped[str] = mapped_column(String(16))  # sending / sent / skipped / failed
+    detail: Mapped[str | None] = mapped_column(String(80))  # why it was skipped
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

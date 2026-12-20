@@ -28,7 +28,7 @@ from app.models.growth import GrowthPlan, PlanTask, ReportCard
 from app.models.guides import Guide, GuideSection, ResearchPack, ResearchPackView
 from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveResult, ReportStatus, UserReport
 from app.models.mun import MunSession
-from app.models.notify import JobRun, Notification, PushToken
+from app.models.notify import JobRun, Notification, PushToken, SentEmail
 from app.models.plans import Entitlement, PaymentEvent, PlanCredit, Purchase, UsageCounter, UsageUnlock
 from app.models.reports import REPORT_SOURCES, FeedbackReport
 from app.models.students import ImportedStudent, InviteStatus
@@ -88,6 +88,7 @@ __all__ = [
     "ResearchPackView",
     "SeatRule",
     "SeatType",
+    "SentEmail",
     "UsageCounter",
     "UsageUnlock",
     "UserReport",

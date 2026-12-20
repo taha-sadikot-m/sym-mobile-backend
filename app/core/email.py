@@ -4,7 +4,7 @@ and keeps it in `outbox` so tests can read the codes that would have been sent."
 import html
 import logging
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -23,14 +23,19 @@ class Email:
     subject: str
     text: str
     html: str
+    # Another sender address (feedback reports come from FEEDBACK_FROM_EMAIL); None: RESEND_FROM_EMAIL.
+    sender: str | None = None
+    # Extra headers, e.g. List-Unsubscribe for one-click unsubscribe in Gmail and Yahoo.
+    headers: dict[str, str] | None = field(default=None, hash=False, compare=False)
 
 
 # The last few messages, for tests and local debugging (bounded so a long-running server never grows it).
 outbox: deque[Email] = deque(maxlen=50)
 
 
-def consent_email(*, to: str, student: str, code: str) -> Email:
-    """Sent to a parent or guardian: the code they share with the student to agree to live debates."""
+def consent_email(*, to: str, student: str, code: str, summary_link: str | None = None) -> Email:
+    """Sent to a parent or guardian: the code they share with the student to agree to live debates, and
+    (v3.2 part 6) a link to ask for a short weekly summary of the student's practice."""
     first = student.split(" ")[0] if student else "Your child"
     subject = f"{code} — {first} is asking to join live debates on Speak Your Mind"
     lead = (
@@ -41,14 +46,27 @@ def consent_email(*, to: str, student: str, code: str) -> Email:
     )
     ask = f"If you agree, give {first} this code to enter in the app:"
     footer = "It expires in 15 minutes. If you don't agree, ignore this email and live debates stay off."
-    text = f"Hello,\n\n{lead}\n\n{ask}\n\n{code}\n\n{footer}\n\nSpeak Your Mind · SYM Education"
+    summary = (
+        f"Would you like a short summary of {first}'s practice every Monday (sessions, scores, one "
+        "highlight)? It's off unless you ask for it:"
+    )
+    text = f"Hello,\n\n{lead}\n\n{ask}\n\n{code}\n\n{footer}"
+    if summary_link:
+        text += f"\n\n{summary}\n{summary_link}"
+    text += "\n\nSpeak Your Mind · SYM Education"
     body = (
         '<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:auto;color:#0f1b33">'
         f"<p>Hello,</p><p>{html.escape(lead)}</p><p>{html.escape(ask)}</p>"
         '<p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#012a6c;background:#f5f6fa;'
         f'padding:16px;text-align:center;border-radius:12px">{code}</p>'
         f'<p style="color:#6b7280;font-size:13px">{html.escape(footer)}</p>'
-        "<p>Speak Your Mind · SYM Education</p></div>"
+        + (
+            f"<p>{html.escape(summary)} "
+            f'<a href="{html.escape(summary_link)}">Send me the weekly summary</a></p>'
+            if summary_link
+            else ""
+        )
+        + "<p>Speak Your Mind · SYM Education</p></div>"
     )
     return Email(to=to, subject=subject, text=text, html=body)
 
@@ -151,6 +169,20 @@ def _plain_email(
     return Email(to=to, subject=subject, text=text, html=body)
 
 
+def _resend_payload(message: Email) -> dict[str, object]:
+    settings = get_settings()
+    payload: dict[str, object] = {
+        "from": f"{settings.email_from_name} <{message.sender or settings.resend_from_email}>",
+        "to": [message.to],
+        "subject": message.subject,
+        "text": message.text,
+        "html": message.html,
+    }
+    if message.headers:
+        payload["headers"] = dict(message.headers)
+    return payload
+
+
 def _resend_ready() -> bool:
     settings = get_settings()
     configured = bool(settings.resend_api_key and settings.resend_from_email)
@@ -173,21 +205,11 @@ async def send_many(messages: list[Email]) -> list[bool]:
         for message in messages:
             log.warning("Email not sent (EMAIL_DELIVERY=log) to %s: %s", message.to, message.subject)
         return [True] * len(messages)
-    sender = f"{settings.email_from_name} <{settings.resend_from_email}>"
     results: list[bool] = []
     async with httpx.AsyncClient(timeout=20) as client:
         for start in range(0, len(messages), RESEND_BATCH_SIZE):
             chunk = messages[start : start + RESEND_BATCH_SIZE]
-            payload = [
-                {
-                    "from": sender,
-                    "to": [item.to],
-                    "subject": item.subject,
-                    "text": item.text,
-                    "html": item.html,
-                }
-                for item in chunk
-            ]
+            payload = [_resend_payload(item) for item in chunk]
             try:
                 response = await client.post(
                     RESEND_BATCH_URL,
@@ -250,19 +272,12 @@ async def send(message: Email) -> bool:
                 "Email not sent (EMAIL_DELIVERY=log) to %s: %s\n%s", message.to, message.subject, message.text
             )
         return False
-    sender = f"{settings.email_from_name} <{settings.resend_from_email}>"
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(
                 RESEND_URL,
                 headers={"Authorization": f"Bearer {settings.resend_api_key}"},
-                json={
-                    "from": sender,
-                    "to": [message.to],
-                    "subject": message.subject,
-                    "text": message.text,
-                    "html": message.html,
-                },
+                json=_resend_payload(message),
             )
         if response.status_code >= 300:
             log.error("Resend refused an email (%s): %s", response.status_code, response.text[:300])

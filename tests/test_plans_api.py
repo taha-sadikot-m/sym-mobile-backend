@@ -1,5 +1,6 @@
-"""Plans, limits and payments (founder C6): free limits and the fair-use cap, the launch offer, Pro feedback
-and MUN session counting, webhooks, parents paying, cancelling, admin grants and trial reminders."""
+"""Plans, limits and payments (founder C6, free limits from v3.2 part 7): free limits and the fair-use
+cap, the launch offer, Pro feedback and MUN session counting, webhooks, parents paying, cancelling, admin
+grants and trial reminders. The weekly reset and the lifetime limits are in test_free_limits.py."""
 
 import hashlib
 import hmac
@@ -110,36 +111,36 @@ def yesterday() -> str:
     return (entitlements.today() - timedelta(days=1)).isoformat()
 
 
-# ---------- Chanakya: free tries and the fair-use cap ----------
+# ---------- Chanakya: free sessions and the fair-use cap ----------
 
 
-async def test_free_student_gets_three_tries_then_the_upgrade(student: Client) -> None:
+async def test_free_student_gets_five_sessions_a_week_then_the_upgrade(student: Client) -> None:
     client, headers, user_id = student
     start = (await mine(client, headers))["features"]["chanakya_try"]
-    assert start["allowed"] and start["remaining"] == 3 and start["limit"] == 3 and start["via"] == "free"
-    assert not start["unlimited"]
-    for left in (2, 1, 0):
+    assert start["allowed"] and start["remaining"] == 5 and start["limit"] == 5 and start["via"] == "free"
+    assert start["period"] == "week" and not start["unlimited"]
+    for left in (4, 3, 2, 1, 0):
         assert (await daily_limits.take(user_id, "scored_attempts")).remaining == left
     with pytest.raises(HTTPException) as refused:
         await daily_limits.take(user_id, "scored_attempts")
     detail = refused.value.detail
     assert refused.value.status_code == 429
     assert detail["code"] == "daily_limit" and detail["kind"] == "scored_attempts"
-    assert (
-        detail["reason"] == "daily_limit"
-        and detail["upgrade"] is True
-        and "Chanakya Unlimited" in detail["message"]
-    )
+    assert detail["reason"] == "weekly_limit" and detail["upgrade"] is True and detail["limit"] == 5
+    assert "Monday" in detail["message"] and "Chanakya Unlimited" in detail["message"]
     after = (await mine(client, headers))["features"]["chanakya_try"]
-    assert not after["allowed"] and after["remaining"] == 0 and after["upgrade"] and after["resets_at"]
+    assert not after["allowed"] and after["remaining"] == 0 and after["upgrade"]
+    # Starts again next Monday at 00:00 India time.
+    monday = entitlements.week_start(entitlements.today()) + timedelta(days=7)
+    assert after["resets_at"] == f"{monday.isoformat()}T00:00:00+05:30"
 
 
-async def test_translations_share_the_daily_tries(student: Client) -> None:
+async def test_translations_share_the_weekly_sessions(student: Client) -> None:
     _client, _headers, user_id = student
     await entitlements.use(user_id, "chanakya_translation")
     await daily_limits.take(user_id, "scored_attempts")
     status = await entitlements.can_use(user_id, "chanakya_try")
-    assert status.used == 2 and status.remaining == 1
+    assert status.used == 2 and status.remaining == 3
 
 
 async def test_unlimited_has_a_quiet_fair_use_cap(student: Client, admin_client: AdminFactory) -> None:
@@ -165,15 +166,15 @@ async def test_founder_changes_free_tries_and_the_server_follows_at_once(
     student: Client, admin_client: AdminFactory
 ) -> None:
     client, headers, user_id = student
-    for _ in range(3):
+    for _ in range(5):
         await daily_limits.take(user_id, "scored_attempts")
     assert not (await entitlements.can_use(user_id, "chanakya_try")).allowed
-    await set_plans(await admin_client("super_admin"), free_daily_chanakya_tries=5)
+    await set_plans(await admin_client("super_admin"), free_weekly_chanakya_sessions=7)
     status = (await mine(client, headers))["features"]["chanakya_try"]
-    assert status["allowed"] and status["limit"] == 5 and status["remaining"] == 2
+    assert status["allowed"] and status["limit"] == 7 and status["remaining"] == 2
     assert (await daily_limits.take(user_id, "scored_attempts")).remaining == 1
     usage = (await client.get("/v1/chanakya/usage", headers=headers)).json()
-    assert usage["scored_attempts"] == {"used": 4, "limit": 5, "remaining": 1}
+    assert usage["scored_attempts"] == {"used": 6, "limit": 7, "remaining": 1, "period": "week"}
 
 
 async def test_model_speech_once_a_day_and_shadow_mode_is_unlimited_only(student: Client) -> None:
@@ -198,16 +199,16 @@ async def test_pro_feedback_counts_once_per_debate(student: Client) -> None:
         )
 
     first = await open_report("debate-1")
-    assert (
-        first.status_code == 200 and first.json()["status"]["remaining"] == 4 and not first.json()["already"]
-    )
+    assert first.status_code == 200 and not first.json()["already"]
+    assert first.json()["status"]["remaining"] == 2 and first.json()["status"]["period"] == "day"
     again = await open_report("debate-1")
-    assert again.json()["already"] and again.json()["status"]["remaining"] == 4
-    for ref in ("debate-2", "debate-3", "debate-4", "debate-5"):
+    assert again.json()["already"] and again.json()["status"]["remaining"] == 2
+    for ref in ("debate-2", "debate-3"):
         assert (await open_report(ref)).status_code == 200
-    sixth = await open_report("debate-6")
-    assert sixth.status_code == 402
-    assert sixth.json()["detail"]["reason"] == "plan_required" and sixth.json()["detail"]["upgrade"] is True
+    fourth = await open_report("debate-4")
+    assert fourth.status_code == 402
+    detail = fourth.json()["detail"]
+    assert detail["reason"] == "daily_limit" and detail["upgrade"] is True and "tomorrow" in detail["message"]
     assert (await open_report("debate-3")).json()["already"]  # an opened report stays open
     missing_ref = await client.post(
         "/v1/me/entitlements/use", headers=headers, json={"feature": "debate_pro_feedback"}
@@ -215,9 +216,9 @@ async def test_pro_feedback_counts_once_per_debate(student: Client) -> None:
     assert missing_ref.status_code == 422
 
 
-async def test_pro_feedback_after_the_launch_offer(student: Client, admin_client: AdminFactory) -> None:
+async def test_pro_feedback_is_included_in_plans(student: Client, admin_client: AdminFactory) -> None:
     _client, _headers, user_id = student
-    await set_plans(await admin_client("super_admin"), launch_offer_ends=yesterday())
+    await set_plans(await admin_client("super_admin"), free_daily_judge_reports=0)
     status = await entitlements.can_use(user_id, "debate_pro_feedback")
     assert not status.allowed and status.reason == "plan_required"
     await give_plan(user_id, "mun")
@@ -238,11 +239,10 @@ async def test_launch_offer_switches_by_date(student: Client, admin_client: Admi
     await set_plans(admin, launch_offer_ends=yesterday())
     data = await mine(client, headers)
     assert not data["launch_offer"]["active"]
-    assert data["features"]["mun_single_session"]["allowed"] is False
-    refused = await client.post(
-        "/v1/me/entitlements/use", headers=headers, json={"feature": "mun_single_session", "ref": "run-2"}
-    )
-    assert refused.status_code == 402 and refused.json()["detail"]["reason"] == "plan_required"
+    # After the offer: the 5 free sessions for life, untouched by the sessions played during the offer.
+    after = data["features"]["mun_single_session"]
+    assert after["allowed"] and after["via"] == "free" and after["remaining"] == 5
+    assert after["period"] == "lifetime" and after["resets_at"] is None
 
 
 async def test_mun_sessions_count_at_start_then_packs(student: Client, admin_client: AdminFactory) -> None:
@@ -361,9 +361,7 @@ async def test_pack_paid_by_link_adds_credits_once(student: Client, payments: li
     assert (await razorpay_hook(client, order, event_id="evt_b")).json()["outcome"] == "credits already added"
     data = await mine(client, headers)
     assert data["credits"]["pro_feedback"] == 5
-    assert (
-        data["features"]["debate_pro_feedback"]["remaining"] == 10
-    )  # 5 free (launch offer) + 5 from the pack
+    assert data["features"]["debate_pro_feedback"]["remaining"] == 8  # 3 free today + 5 from the pack
 
 
 async def test_revenuecat_webhook(student: Client, payments: list[Any]) -> None:
@@ -554,7 +552,7 @@ async def test_plan_settings_are_validated(admin_client: AdminFactory) -> None:
     admin = await admin_client("super_admin")
     bad = await admin.put(
         "/admin/api/settings/plans",
-        json={"value": {"free_daily_chanakya_tries": 10, "fair_use_daily_tries": 5}},
+        json={"value": {"daily_chat_messages": 50, "unlimited_daily_chat_messages": 40}},
     )
     assert bad.status_code == 422
     blank = await admin.put("/admin/api/settings/plans", json={"value": {"launch_offer_ends": ""}})

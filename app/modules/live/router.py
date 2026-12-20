@@ -9,14 +9,15 @@ import json
 import random
 import time
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import cast, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB, JSONPATH, insert
 
 from app.ai.gemini import AiUnavailable
 from app.content.settings import LiveRules
@@ -27,9 +28,11 @@ from app.models.live import Block, Challenge, ChallengeStatus, LiveEvent, LiveRe
 from app.modules.auth.deps import CurrentStudent, Session
 from app.modules.live import alerts, fallback, service
 from app.modules.live import judge as live_judge
+from app.modules.live import leaderboard as standings
 from app.modules.live.clock import done_at_ms
 from app.modules.me import safety
 from app.modules.reports import service as feedback_reports
+from app.web.users import users
 
 router = APIRouter(prefix="/v1", tags=["live debates"])
 
@@ -760,6 +763,74 @@ async def history(student: CurrentStudent, session: Session) -> list[dict[str, A
         .limit(50)
     )
     return [await my_result(challenge.id, student, session) for challenge in rows]
+
+
+@router.get("/live/leaderboard")
+async def leaderboard(
+    student: CurrentStudent,
+    session: Session,
+    period: Annotated[Literal["week", "all", "top"], Query()] = "all",
+) -> dict[str, Any]:
+    """Debate leaderboards (v3.2 part 5): This week (rating won since Monday), All time (rating) and Top
+    scorers (average judge score, at least 5 completed debates). Usernames only; your own row and standing
+    come with it."""
+    results = await session.execute(
+        select(
+            Challenge.id,
+            Challenge.challenger_id,
+            Challenge.opponent_id,
+            Challenge.schedule,
+            LiveResult.completed_at,
+            LiveResult.judge["winnerId"].astext,
+            func.jsonb_path_query_array(LiveResult.judge, cast("$.scores[*].userId", JSONPATH), type_=JSONB),
+            func.jsonb_path_query_array(LiveResult.judge, cast("$.scores[*].total", JSONPATH), type_=JSONB),
+        )
+        .join(LiveResult, LiveResult.challenge_id == Challenge.id)
+        .where(Challenge.opponent_id.is_not(None))
+    )
+    spoken: dict[uuid.UUID, set[tuple[int, str]]] = defaultdict(set)
+    for challenge_id, slot, side in await session.execute(
+        select(
+            LiveEvent.challenge_id, LiveEvent.payload["slotIndex"].astext, LiveEvent.payload["side"].astext
+        )
+        .join(LiveResult, LiveResult.challenge_id == LiveEvent.challenge_id)
+        .where(LiveEvent.kind == "turn")
+    ):
+        if slot is not None and side is not None:
+            spoken[challenge_id].add((int(slot), side))
+    bouts: list[standings.Bout] = []
+    for challenge_id, challenger, opponent, schedule, at, winner, ids, totals in results:
+        debaters = (challenger, opponent)
+        scores = {int(uid): int(total) for uid, total in zip(ids or [], totals or [], strict=False)}
+        bouts.append(
+            standings.Bout(
+                id=str(challenge_id),
+                at=at,
+                debaters=debaters,
+                winner=next((uid for uid in debaters if str(uid) == winner), None),
+                completed=standings.spoke_in_every_round(schedule, spoken[challenge_id]),
+                scores=scores,
+            )
+        )
+    since = standings.week_start(utcnow())
+    table = standings.replay(bouts, since)
+    listed: dict[int, str] = {}
+    if table:
+        rows = await session.execute(
+            select(Profile.user_id, Profile.username)
+            .join(users, users.c.id == Profile.user_id)
+            .where(
+                Profile.user_id.in_(list(table)),
+                Profile.username.is_not(None),
+                Profile.username != "",
+                Profile.is_test.is_(False),
+                Profile.app_status == AppStatus.ACTIVE,
+            )
+        )
+        listed = {user_id: username for user_id, username in rows if username}
+    return standings.board(
+        table, period, listed=listed, me=student.id, my_username=student.profile.username or None, since=since
+    )
 
 
 # ---------- Safety ----------

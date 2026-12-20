@@ -21,6 +21,9 @@ blueprint with two services that share one environment group (`sym-mobile`):
    |---|---|
    | `DATABASE_URL` | The pooled connection string above. |
    | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | From Resend. The sender domain must be verified there. |
+   | `FEEDBACK_FROM_EMAIL` (optional) | The sender of feedback reports and parents' weekly summaries, e.g. `feedback@symedu.in` (its domain needs SPF, DKIM and DMARC in Resend). Empty: `RESEND_FROM_EMAIL`. |
+   | `PUBLIC_BASE_URL` (optional) | Where emails' links point (unsubscribe, "Practise this again"). Default `https://app.symedu.in`. |
+   | `WEB_APP_URL` (optional) | A web version of the app, offered on the "Practise this again" page. |
    | `GEMINI_API_KEY` | Google AI Studio key. Check its **spend cap** (at ai.studio/spend) is high enough. |
    | `DEEPGRAM_API_KEY` | From Deepgram. |
    | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | From LiveKit Cloud. |

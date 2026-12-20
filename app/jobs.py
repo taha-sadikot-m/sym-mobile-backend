@@ -1,4 +1,4 @@
-"""Scheduled work: debate reminders, free-trial reminders and data clean-up.
+"""Scheduled work: debate reminders, free-trial reminders, feedback emails and data clean-up.
 
 Run every 5 minutes by Render's cron job (`python -m app.jobs`), or from the admin console's System page.
 Each job records a row in mobile.job_runs. The clean-up runs at most once a day.
@@ -6,8 +6,9 @@ Each job records a row in mobile.job_runs. The clean-up runs at most once a day.
 What the clean-up removes (the retention rules in docs/DATA_AND_PRIVACY.md):
 - sign-in codes a day after they expire; sign-in sessions 30 days after they end
 - rate-limit counters after 2 days; admin sessions 30 days after they end
-- notification log after 90 days; AI usage log after 400 days; daily usage counters after 30 days and monthly
-  ones after 400 days (all-time counters, e.g. free Pro feedbacks used, are kept)
+- notification log and the feedback-email log after 90 days; AI usage log after 400 days; daily usage
+  counters after 30 days, weekly ones after 60 days and monthly ones after 400 days (lifetime counters, e.g.
+  free AI debates used, are kept)
 - unanswered challenges are marked expired once their 48 hours pass
 - invited students with no answer 30 days after the last invite are marked declined and their contact
   details deleted; only the anonymous count stays (founder C12)
@@ -36,6 +37,7 @@ from app.models import (
     RefreshToken,
     ResearchPack,
     ResearchPackView,
+    SentEmail,
     UsageCounter,
 )
 from app.models.base import utcnow
@@ -43,6 +45,7 @@ from app.models.live import Challenge, ChallengeStatus
 from app.models.plans import Entitlement
 from app.modules.live import alerts
 from app.modules.me.safety import needs_consent
+from app.notify import emails as feedback_emails
 from app.notify.push import notify
 from app.plans import entitlements
 from app.plans.products import PRODUCTS
@@ -162,6 +165,7 @@ async def clean_up() -> dict[str, Any]:
                 )
             ),
             "notifications": delete(Notification).where(Notification.created_at < now - timedelta(days=90)),
+            "sent_emails": delete(SentEmail).where(SentEmail.created_at < now - timedelta(days=90)),
             "ai_calls": delete(AiCall).where(AiCall.created_at < now - timedelta(days=400)),
             "own_guides": delete(Guide).where(Guide.owner_user_id.is_not(None), Guide.expires_at < now),
             "research_packs": delete(ResearchPack).where(
@@ -177,6 +181,8 @@ async def clean_up() -> dict[str, Any]:
                 or_(
                     UsageCounter.counter.endswith("_day")
                     & (UsageCounter.period_start < (now - timedelta(days=30)).date()),
+                    UsageCounter.counter.endswith("_week")
+                    & (UsageCounter.period_start < (now - timedelta(days=60)).date()),
                     UsageCounter.counter.endswith("_month")
                     & (UsageCounter.period_start < (now - timedelta(days=400)).date()),
                 )
@@ -217,6 +223,8 @@ async def run_due(*, force_cleanup: bool = False) -> list[JobRun]:
     runs = [
         await _record("reminders", send_reminders),
         await _record("trial_reminders", send_trial_reminders),
+        await _record("feedback_emails", feedback_emails.send_feedback_emails),
+        await _record("parent_summaries", feedback_emails.send_parent_summaries),
     ]
     async with SessionLocal() as session:
         last = await session.scalar(

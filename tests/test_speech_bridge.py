@@ -67,7 +67,7 @@ def patch_ai(
         monkeypatch.setattr(module, "generate", generate)
 
 
-async def used_today(client: httpx.AsyncClient, headers: dict[str, str]) -> int:
+async def used_this_week(client: httpx.AsyncClient, headers: dict[str, str]) -> int:
     usage = (await client.get("/v1/chanakya/usage", headers=headers)).json()
     return int(usage["scored_attempts"]["used"])
 
@@ -85,7 +85,7 @@ async def test_score_returns_the_model_speech_with_only_exact_quotes(
     response = await client.post("/v1/chanakya/score", headers=headers, json=SCORE_BODY)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["content"] == 70 and body["remaining"] == 2  # the score is unchanged
+    assert body["content"] == 70 and body["remaining"] == 4  # the score is unchanged
     speech = body["model_speech"]
     assert speech["text"] == MODEL["text"]
     # Kept: originals quoted exactly from the transcript whose improved sentence is in the text.
@@ -125,7 +125,7 @@ async def test_a_failed_score_gives_the_attempt_back_even_with_a_model_speech(
     patch_ai(monkeypatch, {"chanakya.model_speech": MODEL})
     failed = await client.post("/v1/chanakya/score", headers=headers, json=SCORE_BODY)
     assert failed.status_code == 503
-    assert await used_today(client, headers) == 0
+    assert await used_this_week(client, headers) == 0
 
 
 GSL_MODEL = {
@@ -224,7 +224,7 @@ async def test_say_it_gives_simple_and_confident_versions(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["simple"] == SAY_IT["simple"] and body["confident"] == SAY_IT["confident"]
-    assert body["remaining"] == 2 and await used_today(client, headers) == 1  # one try
+    assert body["remaining"] == 4 and await used_this_week(client, headers) == 1  # one try
     prompt = seen["chanakya.say_it"]["prompt"]
     assert "in Tamil" in prompt and "not word for word" in prompt and "Never add a fact" in prompt
 
@@ -260,7 +260,7 @@ async def test_say_it_that_breaks_the_rules_falls_back_and_gives_the_try_back(
         "/v1/chanakya/say-it", headers=headers, json={"text": "நான் 2 கிளப்பில் சேர", "source_language": "ta"}
     )
     assert response.status_code == 503 and response.json()["detail"]["code"] == "ai_unavailable"
-    assert await used_today(client, headers) == 0
+    assert await used_this_week(client, headers) == 0
 
 
 async def test_say_it_checks_its_input(student: Student) -> None:
@@ -305,7 +305,7 @@ async def test_translate_gives_the_speech_sentence_by_sentence(
     ]
     assert body["sentences"][1]["source"] == "நம் பள்ளியில் 300 மரங்கள் உள்ளன"
     assert body["english_text"] == "Good morning, everyone. Our school has 300 trees."
-    assert body["remaining"] == 2 and await used_today(client, headers) == 1
+    assert body["remaining"] == 4 and await used_this_week(client, headers) == 1
     assert "keep every name and every number" in seen["chanakya.translate"]["prompt"].lower()
 
 
@@ -319,18 +319,18 @@ async def test_translate_that_loses_a_number_falls_back(
         "/v1/chanakya/translate", headers=headers, json={"text": "300 மரங்கள்", "source_language": "ta"}
     )
     assert response.status_code == 503
-    assert await used_today(client, headers) == 0
+    assert await used_this_week(client, headers) == 0
 
 
-async def test_translations_count_toward_the_daily_limit(
+async def test_translations_count_toward_the_weekly_limit(
     student: Student, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Translate and Say it share the 5 free Chanakya sessions a week (v3.2 part 7)."""
     client, headers = student
     patch_ai(monkeypatch, {"chanakya.translate": TRANSLATION, "chanakya.say_it": SAY_IT})
     text = {"text": "நம் பள்ளியில் மரங்கள் உள்ளன", "source_language": "ta"}
-    await client.post("/v1/chanakya/translate", headers=headers, json=text)
-    await client.post("/v1/chanakya/say-it", headers=headers, json=text)
-    await client.post("/v1/chanakya/translate", headers=headers, json=text)
+    for route in ("translate", "say-it", "translate", "say-it", "translate"):
+        assert (await client.post(f"/v1/chanakya/{route}", headers=headers, json=text)).status_code == 200
     blocked = await client.post("/v1/chanakya/say-it", headers=headers, json=text)
     assert blocked.status_code == 429 and blocked.json()["detail"]["kind"] == "scored_attempts"
 

@@ -1,13 +1,15 @@
 """The one place that decides what a student may use (founder C6b): `can_use()` to ask, `use()` to count.
 
-Every gated endpoint goes through here, so the app never decides on its own:
-- Chanakya: scored tries and translations share one daily counter (3 free a day; a quiet fair-use cap of 30 on
-  Chanakya Unlimited). Chat messages have their own daily counter. The model speech plays once a day for free;
-  Shadow mode is Unlimited-only.
-- Debate Pro feedback (the full judge report): 5 free during the launch offer, counted once per debate;
+Every gated endpoint goes through here, so the app never decides on its own. Free limits follow v3.2 part 7:
+- Chanakya: scored tries and translations share one weekly counter (5 free a week, starting again every
+  Monday 00:00 India time; a quiet daily fair-use cap of 30 on Chanakya Unlimited). Chat messages have their
+  own daily counter. The model speech plays once a day for free; Shadow mode is Unlimited-only.
+- The full judge report of a debate (1 vs 1 or against the AI): 3 free a day, counted once per debate;
   included in every paid plan; a Pro feedback 5-pack adds more.
-- MUN Single Player: free during the launch offer; afterwards 10 a month on the MUN Plan, or from a 3-session
-  pack. Counted when the session starts (once per run id), so a started session always finishes.
+- Debate the AI: 5 free debates for life, counted once per debate when it starts; unlimited on a paid plan.
+- MUN Single Player: 5 free sessions for life, then a 3-session pack; 10 a month on the MUN Plan. During a
+  launch offer (if the admin sets one) it's free without counting. Counted when the session starts (once per
+  run id), so a started session always finishes.
 
 Counting is one atomic upsert that only increments below the limit, so two requests at once can never both
 take the last one. Each call uses its own short transaction (like rate limits); when the work then fails,
@@ -37,6 +39,7 @@ Feature = Literal[
     "model_speech",
     "shadow_mode",
     "debate_pro_feedback",
+    "debate_ai_session",
     "mun_single_session",
     "group_mun",
 ]
@@ -47,12 +50,22 @@ FEATURES: tuple[Feature, ...] = (
     "model_speech",
     "shadow_mode",
     "debate_pro_feedback",
+    "debate_ai_session",
     "mun_single_session",
     "group_mun",
 )
 Via = Literal["free", "plan", "launch_offer", "pack"]
-Reason = Literal["daily_limit", "fair_use", "monthly_limit", "plan_required", "not_launched"]
-Period = Literal["day", "month", "total"]
+Reason = Literal[
+    "daily_limit",
+    "weekly_limit",
+    "monthly_limit",
+    "lifetime_limit",
+    "fair_use",
+    "plan_required",
+    "not_launched",
+]
+# Days and months start at midnight India time, a week on Monday at 00:00 India time; lifetime never resets.
+Period = Literal["day", "week", "month", "lifetime"]
 
 CHANAKYA_PLANS = frozenset({"chanakya", "bundle"})
 MUN_PLANS = frozenset({"mun", "bundle"})
@@ -60,11 +73,21 @@ PRO_PLANS = frozenset({"chanakya", "mun", "bundle"})
 LIVE_STATUSES = ("active", "trialing", "cancelled")
 
 INDIA = timezone(timedelta(hours=5, minutes=30), "IST")  # no daylight saving
-EVER = date(2000, 1, 1)  # period_start of all-time counters
+EVER = date(2000, 1, 1)  # period_start of lifetime counters
+
+
+def india_day(at: datetime) -> date:
+    """The date in India at this moment."""
+    return at.astimezone(INDIA).date()
 
 
 def today() -> date:
-    return datetime.now(UTC).astimezone(INDIA).date()
+    return india_day(datetime.now(UTC))
+
+
+def week_start(day: date) -> date:
+    """The Monday of the week `day` is in (the weekly limits start again on Monday at 00:00 India time)."""
+    return day - timedelta(days=day.weekday())
 
 
 def month_start(day: date) -> date:
@@ -72,9 +95,11 @@ def month_start(day: date) -> date:
 
 
 def next_reset(period: Period | None, day: date) -> datetime | None:
-    """When a counter starts again (midnight India time)."""
+    """When a counter starts again (midnight India time). Lifetime counters never do."""
     if period == "day":
         start = day + timedelta(days=1)
+    elif period == "week":
+        start = week_start(day) + timedelta(days=7)
     elif period == "month":
         start = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
     else:
@@ -137,7 +162,12 @@ def rule_for(feature: Feature, settings: PlanSettings, plans: Iterable[str], day
                 quiet=True,
             )
         return Rule(
-            "free", "chanakya_tries_day", "day", day, settings.free_daily_chanakya_tries, reason="daily_limit"
+            "free",
+            "chanakya_tries_week",
+            "week",
+            week_start(day),
+            settings.free_weekly_chanakya_sessions,
+            reason="weekly_limit",
         )
     if feature == "chanakya_chat":
         if held & CHANAKYA_PLANS:
@@ -165,16 +195,26 @@ def rule_for(feature: Feature, settings: PlanSettings, plans: Iterable[str], day
     if feature == "debate_pro_feedback":
         if held & PRO_PLANS:
             return Rule("plan")
-        if launch_offer_on(settings, day):
-            return Rule(
-                "free",
-                "debate_pro_feedback_total",
-                "total",
-                EVER,
-                settings.free_pro_feedbacks,
-                credit="pro_feedback",
-            )
-        return Rule("free", limit=0, credit="pro_feedback")
+        return Rule(
+            "free",
+            "debate_pro_feedback_day",
+            "day",
+            day,
+            settings.free_daily_judge_reports,
+            credit="pro_feedback",
+            reason="daily_limit" if settings.free_daily_judge_reports else "plan_required",
+        )
+    if feature == "debate_ai_session":
+        if held & PRO_PLANS:
+            return Rule("plan")
+        return Rule(
+            "free",
+            "debate_ai_lifetime",
+            "lifetime",
+            EVER,
+            settings.free_ai_debates,
+            reason="lifetime_limit" if settings.free_ai_debates else "plan_required",
+        )
     if feature == "mun_single_session":
         if launch_offer_on(settings, day):
             return Rule("launch_offer", "mun_sessions_month", "month", month)
@@ -188,7 +228,15 @@ def rule_for(feature: Feature, settings: PlanSettings, plans: Iterable[str], day
                 credit="mun_session",
                 reason="monthly_limit",
             )
-        return Rule("free", limit=0, credit="mun_session")
+        return Rule(
+            "free",
+            "mun_single_lifetime",
+            "lifetime",
+            EVER,
+            settings.free_mun_single_sessions,
+            credit="mun_session",
+            reason="lifetime_limit" if settings.free_mun_single_sessions else "plan_required",
+        )
     if feature == "group_mun":
         if not settings.group_mun_enabled:
             return Rule("free", limit=0, reason="not_launched", upgrade=False)
@@ -346,13 +394,13 @@ class Ticket:
 
 
 MESSAGES: dict[tuple[str, str], str] = {
-    ("chanakya_try", "daily_limit"): (
-        "You’ve used today’s {limit} free tries. Come back tomorrow, or practise as much as you like with "
-        "Chanakya Unlimited."
+    ("chanakya_try", "weekly_limit"): (
+        "You’ve used this week’s {limit} free sessions. They come back on Monday, or practise as much as you "
+        "like with Chanakya Unlimited."
     ),
-    ("chanakya_translation", "daily_limit"): (
-        "You’ve used today’s {limit} free tries. Come back tomorrow, or translate as much as you like with "
-        "Chanakya Unlimited."
+    ("chanakya_translation", "weekly_limit"): (
+        "You’ve used this week’s {limit} free sessions. They come back on Monday, or translate as much as "
+        "you like with Chanakya Unlimited."
     ),
     ("chanakya_chat", "daily_limit"): (
         "You’ve sent Chanakya {limit} messages today. Come back tomorrow — the Academy and Resources are "
@@ -363,8 +411,23 @@ MESSAGES: dict[tuple[str, str], str] = {
         "daily_limit",
     ): "You’ve played today’s free model speech. It’s included in Chanakya Unlimited.",
     ("shadow_mode", "plan_required"): "Shadow mode is included in Chanakya Unlimited.",
+    ("debate_pro_feedback", "daily_limit"): (
+        "You’ve opened today’s {limit} free full judge reports. Come back tomorrow, or get every report with "
+        "Chanakya Unlimited or the MUN Plan."
+    ),
     ("debate_pro_feedback", "plan_required"): (
         "Full judge reports are included in Chanakya Unlimited and the MUN Plan."
+    ),
+    ("debate_ai_session", "lifetime_limit"): (
+        "You’ve used your {limit} free debates against the AI. Debating friends stays free, and Chanakya "
+        "Unlimited or the MUN Plan let you keep debating the AI."
+    ),
+    ("debate_ai_session", "plan_required"): (
+        "Debating the AI is included in Chanakya Unlimited and the MUN Plan. Debating friends is free."
+    ),
+    ("mun_single_session", "lifetime_limit"): (
+        "You’ve used your {limit} free Single Player sessions. Get the MUN Plan or a 3-session pack to keep "
+        "going."
     ),
     (
         "mun_single_session",
@@ -377,7 +440,8 @@ MESSAGES: dict[tuple[str, str], str] = {
     ("group_mun", "not_launched"): "Group MUN isn’t open yet.",
 }
 FAIR_USE = "That’s a lot of practice today! Rest your voice and come back tomorrow."
-# The old daily-limit names, which the app already understands.
+# Chanakya's limits keep the 429 `daily_limit` code (with `kind`) that every app version already understands,
+# whatever the period; `reason` says which limit it was (weekly_limit for the v3.2 free sessions).
 LEGACY_KIND = {
     "chanakya_try": "scored_attempts",
     "chanakya_translation": "scored_attempts",
@@ -386,7 +450,7 @@ LEGACY_KIND = {
 
 
 def refusal(feature: Feature, result: FeatureStatus) -> HTTPException:
-    """429 `daily_limit` for Chanakya's daily counters (as before), 402 `limit_reached` for the rest."""
+    """429 `daily_limit` for Chanakya's counters (as before), 402 `limit_reached` for the rest."""
     reason = result.reason or "plan_required"
     if reason == "fair_use":
         message = FAIR_USE

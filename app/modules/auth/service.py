@@ -22,6 +22,7 @@ from app.core.google import GoogleIdentity
 from app.core.passwords import check_django_password, make_django_password
 from app.models import AppStatus, CodePurpose, EmailCode, ImportedStudent, Profile, RefreshToken
 from app.models.base import utcnow
+from app.notify import links
 from app.students import invites
 from app.web import users
 from app.web.users import APP_USER_TYPES, WebUser
@@ -86,7 +87,12 @@ async def send_code(
     await session.flush()
     # Sent after the response is ready would be nicer, but a code that never arrives is worse: send now.
     if purpose == CodePurpose.PARENT_CONSENT:
-        await mail.send(mail.consent_email(to=to or user.email, student=user.full_name, code=code))
+        parent = to or user.email
+        await mail.send(
+            mail.consent_email(
+                to=parent, student=user.full_name, code=code, summary_link=links.summary_url(user.id, parent)
+            )
+        )
     else:
         await mail.send(mail.code_email(to=user.email, name=user.full_name, code=code, purpose=purpose))
 

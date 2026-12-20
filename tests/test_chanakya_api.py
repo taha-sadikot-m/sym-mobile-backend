@@ -16,6 +16,7 @@ from app.core.db import SessionLocal
 from app.main import app
 from app.models import AiCall, UsageCounter
 from app.modules.chanakya import ai
+from app.plans import entitlements
 from tests.test_student_auth import PASSWORD, auth, last_code, sign_up, signed_up_and_verified
 
 Student = tuple[httpx.AsyncClient, dict[str, str]]
@@ -146,7 +147,7 @@ async def test_reply_falls_back_without_using_a_message(student: Student) -> Non
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "ai_unavailable"
     usage = (await client.get("/v1/chanakya/usage", headers=headers)).json()
-    assert usage["chat_messages"] == {"used": 0, "limit": 20, "remaining": 20}
+    assert usage["chat_messages"] == {"used": 0, "limit": 20, "remaining": 20, "period": "day"}
 
 
 async def test_twenty_messages_a_day(student: Student, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -160,8 +161,8 @@ async def test_twenty_messages_a_day(student: Student, monkeypatch: pytest.Monke
     detail = blocked.json()["detail"]
     assert detail["code"] == "daily_limit" and detail["kind"] == "chat_messages" and detail["message"]
     usage = (await client.get("/v1/chanakya/usage", headers=headers)).json()
-    assert usage["chat_messages"] == {"used": 20, "limit": 20, "remaining": 0}
-    assert usage["scored_attempts"]["remaining"] == 3  # counted separately
+    assert usage["chat_messages"] == {"used": 20, "limit": 20, "remaining": 0, "period": "day"}
+    assert usage["scored_attempts"]["remaining"] == 5  # counted separately, by the week
 
 
 async def test_simultaneous_requests_never_pass_the_limit(student: Student) -> None:
@@ -175,15 +176,16 @@ async def test_simultaneous_requests_never_pass_the_limit(student: Student) -> N
             return False
         return True
 
-    results = await asyncio.gather(*(attempt() for _ in range(8)))
-    assert sum(results) == 3
+    results = await asyncio.gather(*(attempt() for _ in range(10)))
+    assert sum(results) == 5
     async with SessionLocal() as session:
         row = await session.scalar(
             select(UsageCounter).where(
-                UsageCounter.user_id == user_id, UsageCounter.counter == "chanakya_tries_day"
+                UsageCounter.user_id == user_id, UsageCounter.counter == "chanakya_tries_week"
             )
         )
-    assert row is not None and row.used == 3 and row.period_start == daily_limits.today()
+    monday = entitlements.week_start(daily_limits.today())
+    assert row is not None and row.used == 5 and row.period_start == monday
 
 
 # ---------- The "Before you record" card ----------
@@ -295,7 +297,7 @@ async def test_score_adjusts_the_phone_and_explains_in_comfort_language(
     assert body["better_version"]["meaning"] == "அதனால் வீட்டுப்பாடம் குறைய வேண்டும்."
     # Only real mistakes, quoted from the speech, at most three.
     assert [item["said"] for item in body["grammar"]] == ["I am having a doubt", "discuss about sleep"]
-    assert body["remaining"] == 2
+    assert body["remaining"] == 4
     call = seen["chanakya.score"]
     assert call["temperature"] == 0 and call["language"] == "ta"
     assert "I am having a doubt" in call["prompt"] and "never mention accent" in call["prompt"].lower()
@@ -318,16 +320,20 @@ async def test_score_drops_quotes_that_arent_in_the_speech(
     assert body["confidence"] == 56  # 66 - 10 at most
 
 
-async def test_three_scored_attempts_a_day(student: Student, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_five_scored_sessions_a_week(student: Student, monkeypatch: pytest.MonkeyPatch) -> None:
     client, headers = student
     monkeypatch.setattr(ai, "generate", fake({"chanakya.score": SCORE}))
-    for expected in (2, 1, 0):
+    for expected in (4, 3, 2, 1, 0):
         response = await client.post("/v1/chanakya/score", headers=headers, json=SCORE_BODY)
         assert response.json()["remaining"] == expected
     blocked = await client.post("/v1/chanakya/score", headers=headers, json=SCORE_BODY)
     assert blocked.status_code == 429
+    # The code every app version understands, with the reason it was refused.
     assert blocked.json()["detail"]["code"] == "daily_limit"
     assert blocked.json()["detail"]["kind"] == "scored_attempts"
+    assert blocked.json()["detail"]["reason"] == "weekly_limit"
+    usage = (await client.get("/v1/chanakya/usage", headers=headers)).json()
+    assert usage["scored_attempts"] == {"used": 5, "limit": 5, "remaining": 0, "period": "week"}
 
 
 async def test_short_attempts_and_ai_failures_dont_count(student: Student) -> None:

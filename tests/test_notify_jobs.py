@@ -13,7 +13,7 @@ from app import jobs
 from app.ai import instructions
 from app.core.db import SessionLocal
 from app.main import app
-from app.models import EmailCode, JobRun, Notification, PushToken
+from app.models import EmailCode, JobRun, Notification, PushToken, SentEmail
 from app.models.base import utcnow
 from app.models.live import Challenge
 from app.notify import push
@@ -93,12 +93,30 @@ async def test_cleanup_removes_expired_data_and_is_recorded(pair: Pair) -> None:
                 expires_at=utcnow() - timedelta(days=3),
             )
         )
+        # The log of feedback emails is kept 90 days.
+        session.add(
+            SentEmail(
+                user_id=pair.a_id,
+                kind="feedback_report",
+                ref="old",
+                status="sent",
+                created_at=utcnow() - timedelta(days=91),
+            )
+        )
+        session.add(SentEmail(user_id=pair.a_id, kind="feedback_report", ref="new", status="sent"))
         await session.commit()
     runs = await jobs.run_due(force_cleanup=True)
-    assert [run.name for run in runs] == ["reminders", "trial_reminders", "cleanup"] and all(
-        run.ok for run in runs
-    )
+    assert [run.name for run in runs] == [
+        "reminders",
+        "trial_reminders",
+        "feedback_emails",
+        "parent_summaries",
+        "cleanup",
+    ] and all(run.ok for run in runs)
     assert runs[-1].details["email_codes"] >= 1
+    assert runs[-1].details["sent_emails"] == 1
+    async with SessionLocal() as session:
+        assert list(await session.scalars(select(SentEmail.ref))) == ["new"]
     async with SessionLocal() as session:
         assert (await session.scalar(select(JobRun).where(JobRun.name == "cleanup"))) is not None
 
